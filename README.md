@@ -16,6 +16,15 @@ npm run dev
 
 개발 서버는 5173번 포트에서 열리며 API와 인증 요청을 같은 컴퓨터의 3000번 포트로 전달한다. 회원가입 후 로그인하면 고객, 상담 메모, 할 일, 일정을 관리할 수 있다. 로그인 세션은 브라우저 탭의 세션 저장소에 보관하고, 고객 정보는 API로 조회한다. 빌드와 타입 검사는 `npm run build`, 빌드 결과의 로컬 확인은 `npm run preview`를 사용한다.
 
+## Render에 무료 데모 배포하기
+
+1. Render에 로그인하고 [배포 화면 열기](https://render.com/deploy?repo=https://github.com/JanooGwan/client-management-service)를 선택한다. 저장소가 보이지 않으면 Render GitHub 앱에 이 저장소 접근을 허용한다.
+2. `main`의 [render.yaml](render.yaml)을 사용한다. 웹과 PostgreSQL 모두 **Free**로 표시되는지 확인하고 배포한다. 기본 리전은 싱가포르다. DB 내부 주소는 자동 연결되며, 서버가 시작할 때 미적용 마이그레이션을 실행한다.
+3. 웹 서비스 상태가 **Live**가 되면 Render가 발급한 주소에서 로그인 화면을 열고 `/health`가 `{"status":"ok"}`를 반환하는지 확인한다.
+4. `meetly.kro.kr`의 DNS 관리 화면에서 해당 이름의 CNAME 대상을 웹 서비스의 실제 `….onrender.com` 호스트명으로 설정한다. 같은 이름에 이미 레코드가 있으면 현재 용도를 확인한다. Render의 **Settings → Custom Domains**에서 도메인을 검증하고 인증서 발급 후 `https://meetly.kro.kr`로 접속한다. [DNS 연결 안내](https://render.com/docs/configure-other-dns)
+
+무료 DB는 생성 30일 뒤 만료되고 관리형 백업을 제공하지 않는다. 무료 데모에는 가상 고객만 등록한다. 실데이터 도입 전에 보관 리전, 백업과 복구, 가입 대상을 결정한다. [Render 무료 플랜](https://render.com/docs/free)
+
 ## 문서 안내
 
 | 문서 | 확인할 내용 |

@@ -1,6 +1,6 @@
 # 기술 구성과 운영 제안
 
-대한민국에서 사용자가 AWS Lightsail을 직접 운영하고 동시 접속 약 10명 규모로 시작한다. 아래 구성은 반응형 웹에서 첫 사용 흐름을 검증하기 위한 제안이다. 첫 백엔드는 Fastify, PostgreSQL, 이메일·비밀번호 인증과 서버 세션으로 구현했다. 인스턴스 사양과 운영 DB 배치는 미정이다. 구현된 API와 실행 절차는 [백엔드 안내](../backend/README.md)에 있다.
+대한민국 사용자를 대상으로 동시 접속 약 10명을 예상한다. 첫 공개 데모는 Render에 배포하고 PostgreSQL에 저장한다. 아래 구성은 반응형 웹에서 첫 사용 흐름을 검증하기 위한 제안이다. 첫 백엔드는 Fastify, PostgreSQL, 이메일·비밀번호 인증과 서버 세션으로 구현했다. 인스턴스 사양과 운영 DB 배치는 미정이다. 구현된 API와 실행 절차는 [백엔드 안내](../backend/README.md)에 있다.
 
 ## 기술 선택
 
@@ -10,7 +10,7 @@
 | 서버 | Node.js + TypeScript. 고객 소유권 확인과 입력 검증을 서버에서 공통 처리한다. 별도 모바일 클라이언트가 붙을 가능성을 고려해 작은 REST API를 제안한다. 인증은 검증된 라이브러리 또는 관리형 인증을 비교한다. | 웹만 빠르게 검증한다면 풀스택 프레임워크 내부에서 같은 책임을 처리한다. 모바일이 필요해지면 공유할 API 경계를 명시한다. |
 | 데이터베이스 | PostgreSQL. 고객·기록·일정 간 관계와 계정 소유권을 제약으로 표현하고, 삭제처럼 함께 일어나야 할 변경을 트랜잭션으로 처리할 수 있다. | 로컬 UI 실험에는 가짜 데이터면 충분하다. 파일럿 DB는 자체 관리와 관리형 PostgreSQL을 운영 부담에 따라 비교한다. |
 | 모바일 | 네이티브 요구를 확인한 뒤 React Native + Expo + TypeScript를 검토한다. 데이터 타입과 요청 규칙을 웹과 공유할 수 있다. 주소록 등 기기 기능은 필요한 권한과 실제 Android/iOS 기기로 검증한다. [Expo Contacts](https://docs.expo.dev/versions/latest/sdk/contacts/) | 반응형 웹으로 주요 흐름이 해결되면 웹을 계속 사용한다. 필수 네이티브 기능이 Expo 기본 모듈에서 지원되지 않으면 Expo 개발 빌드에서 네이티브 모듈을 붙일 수 있는지 확인한 후 별도 네이티브 앱과 비교한다. |
-| 배포 | 사용자 운영 방향에 맞춰 Ubuntu 기반 AWS Lightsail 앱 인스턴스 한 대를 초기 구성으로 검토한다. 앱과 DB를 한 VM에 두면 초기 구성이 단순하지만 장애 범위가 겹치고 보안 업데이트와 복구 책임을 직접 진다. | Lightsail 앱 VM에 관리형 PostgreSQL을 붙이면 DB 운영 부담을 줄일 수 있다. 지역, 총비용, 네트워크와 복구 절차를 확인해 선택한다. 예상 이관량이 많은 계정을 포함한 가상 데이터로 동시 사용 시 검색과 기록 저장을 확인한 뒤 사양을 정한다. [Lightsail 관리형 DB](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-databases.html) |
+| 배포 | 가상 데이터 데모는 Render 웹 서비스 한 개에서 React 빌드 결과와 Fastify API를 함께 제공한다. 같은 리전의 Render Postgres에 내부 주소로 접속하고 외부 DB 접속은 닫는다. 배포 설정과 접속 절차는 [README](../README.md)에 있다. | Lightsail 앱 VM에 관리형 PostgreSQL을 붙이면 DB 운영 부담을 줄일 수 있다. 지역, 총비용, 네트워크와 복구 절차를 확인해 선택한다. 예상 이관량이 많은 계정을 포함한 가상 데이터로 동시 사용 시 검색과 기록 저장을 확인한 뒤 사양을 정한다. [Lightsail 관리형 DB](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-databases.html) |
 
 첫 구현에는 Git 저장소 하나와 웹·서버·DB 한 세트면 충분하다. 모바일 폴더와 공용 패키지는 실제로 두 클라이언트가 공유할 코드가 생길 때 추가한다.
 
@@ -59,7 +59,7 @@
 
 ## GitHub와 클라우드 개발 환경
 
-1. **저장소 제안** — 비공개 GitHub 저장소에 문서와 이후 코드를 버전 관리한다. 현재 작업 폴더는 Git 체크아웃이 없으므로 저장소를 정한 뒤 이 초안을 초기 커밋에 포함한다. 이후 작은 브랜치에서 작업하고 검토한 변경을 기본 브랜치에 반영한다.
+1. **저장소 제안** — 비공개 GitHub 저장소에 문서와 이후 코드를 버전 관리한다. 프로젝트 저장소는 [JanooGwan/client-management-service](https://github.com/JanooGwan/client-management-service)다. 이후 작은 브랜치에서 작업하고 검토한 변경을 기본 브랜치에 반영한다.
 2. **어디서든 이어가기** — GitHub 계정과 저장소 접근을 연결한 Codex Cloud에서 같은 저장소·브랜치를 체크아웃한다. 지원되는 데스크톱 프로젝트는 연결한 GitHub 저장소를 기본 Cloud 환경에서 사용할 수 있다. 다른 기기나 Claude Code에서도 같은 저장소를 열고 README에서 시작한다. 클라우드 작업별 파일을 다음 작업에서 쓰려면 변경을 커밋해 저장소에 반영한다. [OpenAI Cloud 환경](https://learn.chatgpt.com/docs/environments/cloud-environments)
 3. **환경 재현 제안** — 앱 초기화 후 Node.js 버전, 패키지 관리자 및 잠금 파일, DB 마이그레이션과 가상 시드, 비밀 값이 없는 `.env.example`을 버전 관리한다. 설치·DB 준비·실행·검사 명령을 README에 적고, 클라우드 설정과 GitHub CI가 같은 명령을 사용하도록 한다. 테스트 DB는 작업별로 준비하고 운영 DB와 자격 증명을 분리한다. 환경의 외부 네트워크·컨테이너 제약을 확인한 후 의존성 설치와 DB 실행 방법을 정한다.
 4. **운영 준비 제안** — 실제 파일럿 전에 별도 환경에서 HTTPS, DB 비공개 연결, 비밀 주입, 마이그레이션 실패 시 복구, 백업 복원과 운영 오류 로그를 확인한다. 배포 도구와 클라우드 개발 환경은 독립적으로 구성한다.

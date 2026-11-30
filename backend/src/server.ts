@@ -1,8 +1,16 @@
+import { access } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import fastifyStatic from '@fastify/static';
 import { buildApp } from './app.ts';
 import { connect } from './db.ts';
 
 const pool = connect();
 const app = await buildApp(pool);
+if (process.env.SERVE_WEB === 'true') {
+  const webRoot = new URL('../../frontend/dist/', import.meta.url);
+  await access(new URL('index.html', webRoot));
+  await app.register(fastifyStatic, { root: fileURLToPath(webRoot) });
+}
 app.addHook('onClose', async () => pool.end());
 process.once('SIGTERM', () => app.close());
 process.once('SIGINT', () => app.close());
