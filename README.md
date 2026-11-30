@@ -25,6 +25,12 @@ npm run dev
 
 무료 DB는 생성 30일 뒤 만료되고 관리형 백업을 제공하지 않는다. 무료 데모에는 가상 고객만 등록한다. 실데이터 도입 전에 보관 리전, 백업과 복구, 가입 대상을 결정한다. [Render 무료 플랜](https://render.com/docs/free)
 
+## GitHub Actions와 Render 자동 배포
+
+`main`을 대상으로 하는 PR과 `main`에 올라온 커밋마다 GitHub Actions가 백엔드 타입 검사, 임시 PostgreSQL 17에서의 계정별 API 통합 테스트, 프론트엔드 타입 검사와 빌드를 실행한다. 결과와 실패한 단계는 [GitHub Actions](https://github.com/JanooGwan/client-management-service/actions/workflows/ci.yml)에서 확인한다.
+
+Render Blueprint를 저장소에 연결하면 웹 서비스는 `main`의 CI 검사가 통과한 커밋을 자동 배포한다. 기존 Blueprint를 수동으로 동기화하는 경우 **Manual Sync**로 변경을 적용한다. 웹 서비스를 직접 만들었다면 **Settings → Auto-Deploy → After CI Checks Pass**를 선택한다. 배포한 커밋과 결과는 Render 웹 서비스의 **Events**에서 확인할 수 있다. [Render 자동 배포 안내](https://render.com/docs/deploys#integrating-with-ci)
+
 ## 문서 안내
 
 | 문서 | 확인할 내용 |

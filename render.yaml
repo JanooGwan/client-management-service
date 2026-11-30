@@ -2,6 +2,8 @@ services:
   - type: web
     name: meetly-crm
     runtime: node
+    branch: main
+    autoDeployTrigger: checksPass
     region: singapore
     plan: free
     buildCommand: npm --prefix frontend ci --include=dev && npm --prefix frontend run build && npm --prefix backend ci --omit=dev
