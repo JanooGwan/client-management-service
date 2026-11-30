@@ -44,5 +44,14 @@ jobs:
       - run: npm --prefix backend test
         env:
           TEST_DATABASE_URL: postgresql://crm_test:ci_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_test
-      - run: npm --prefix frontend ci
-      - run: npm --prefix frontend run build
+      - name: Build web and Ubuntu runtime
+        run: docker build -t meetly:ci .
+      - name: Check production startup
+        env:
+          DATABASE_URL: postgresql://crm_test:ci_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_test
+          PORT: '18080'
+        run: |
+          docker run --detach --name meetly-ci --network host --env DATABASE_URL --env PORT meetly:ci
+          trap 'docker rm -f meetly-ci' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$PORT/health"
+          curl --fail --silent --show-error "http://127.0.0.1:$PORT/" | grep -q 'Folio'
