@@ -1,0 +1,113 @@
+import { useEffect, useState } from "react";
+
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+}
+export interface RecordItem {
+  id: string;
+  customer_id: string;
+  customer_name?: string;
+  title?: string;
+  completed?: boolean;
+  body?: string;
+  consulted_at?: string;
+  starts_at?: string;
+  ends_at?: string;
+}
+export type Kind = "tasks" | "notes" | "events";
+export const labels = { tasks: "할 일", notes: "상담 메모", events: "일정" };
+export interface Session {
+  email: string;
+  token: string;
+}
+const key = "folio-session";
+export function current(): Session | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || "null");
+  } catch {
+    return null;
+  }
+}
+export function session(value: Session | null) {
+  if (value) sessionStorage.setItem(key, JSON.stringify(value));
+  else sessionStorage.removeItem(key);
+  window.dispatchEvent(new Event("folio-session"));
+}
+export async function api<T>(
+  path: string,
+  method = "GET",
+  data?: object,
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = current()?.token;
+  if (token) headers.Authorization = "Bearer " + token;
+  if (data) headers["Content-Type"] = "application/json";
+  let res: Response;
+  try {
+    res = await fetch(path, { method, headers, body: JSON.stringify(data) });
+  } catch {
+    throw new Error("연결할 수 없습니다. 네트워크를 확인하세요.");
+  }
+  if (!res.ok) {
+    if (
+      res.status === 401 &&
+      token &&
+      current()?.token === token &&
+      !path.startsWith("/auth/login")
+    )
+      session(null);
+    const problem = await res.json().catch(() => ({}));
+    throw new Error(problem.error || "요청에 실패했습니다. 다시 시도하세요.");
+  }
+  return res.status === 204 ? (undefined as T) : res.json();
+}
+export function useRead<T>(
+  path: string | null,
+  version = 0,
+): { data?: T; error?: string } {
+  const key = version + " " + path;
+  const [result, set] = useState<{ key: string; data?: T; error?: string }>();
+  useEffect(() => {
+    if (!path) return;
+    let active = true;
+    api<T>(path)
+      .then((data) => {
+        if (active) set({ key, data });
+      })
+      .catch((e) => {
+        if (active) set({ key, error: e.message });
+      });
+    return () => {
+      active = false;
+    };
+  }, [path, key]);
+  return result?.key === key ? result : {};
+}
+export const dateTime = (iso: string) =>
+  new Date(iso).toLocaleString("ko-KR", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+export function localInput(iso?: string) {
+  const d = iso ? new Date(iso) : new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+}
+export const LIMIT = 20;
+export function paged(path: string, page: number) {
+  return (
+    path +
+    (path.includes("?") ? "&" : "?") +
+    "limit=" +
+    (LIMIT + 1) +
+    "&offset=" +
+    page * LIMIT
+  );
+}

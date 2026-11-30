@@ -1,0 +1,72 @@
+import type { FastifyInstance } from 'fastify';
+import type pg from 'pg';
+import { z } from 'zod';
+
+export const customerParams = z.object({ customerId: z.uuid() });
+export const page = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().nonnegative().max(2147483647).default(0)
+});
+const search = page.extend({ q: z.string().trim().max(200).default('') });
+const customer = z.strictObject({
+  name: z.string().trim().min(1).max(160),
+  phone: z.string().trim().min(1).max(40).regex(/^\+?[0-9() -]*[0-9][0-9() -]*$/).nullish(),
+  email: z.email().max(254).nullish()
+});
+
+export function found<T>(rows: T[]): T {
+  if (!rows.length) throw Object.assign(new Error('항목을 찾을 수 없습니다.'), { statusCode: 404 });
+  return rows[0];
+}
+
+export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
+  app.get('/customers', async req => {
+    const { q, limit, offset } = search.parse(req.query);
+    const digits = /^[+0-9() -]+$/.test(q) ? q.replace(/\D/g, '') : '';
+    const result = await pool.query(`
+      SELECT id, name, phone, email FROM customers
+      WHERE account_id = $1 AND (
+        strpos(lower(name), lower($2)) > 0 OR
+        ($3 <> '' AND strpos(regexp_replace(phone, '[^0-9]', '', 'g'), $3) > 0)
+      ) ORDER BY name, id LIMIT $4 OFFSET $5`, [req.accountId, q, digits, limit, offset]);
+    return result.rows;
+  });
+
+  app.post('/customers', async (req, reply) => {
+    const { name, phone, email } = customer.parse(req.body);
+    const result = await pool.query(`
+      INSERT INTO customers (account_id, name, phone, email) VALUES ($1, $2, $3, $4)
+      RETURNING id, name, phone, email`, [req.accountId, name, phone, email]);
+    return reply.code(201).send(result.rows[0]);
+  });
+
+  const path = '/customers/:customerId';
+  app.get(path, async req => {
+    const { customerId } = customerParams.parse(req.params);
+    return found((await pool.query(
+      'SELECT id, name, phone, email FROM customers WHERE account_id = $1 AND id = $2',
+      [req.accountId, customerId]
+    )).rows);
+  });
+  app.put(path, async req => {
+    const { customerId } = customerParams.parse(req.params);
+    const { name, phone, email } = customer.parse(req.body);
+    return found((await pool.query(`
+      UPDATE customers SET name = $3, phone = $4, email = $5 WHERE account_id = $1 AND id = $2
+      RETURNING id, name, phone, email`, [req.accountId, customerId, name, phone, email])).rows);
+  });
+  app.get(path + '/deletion-preview', async req => {
+    const { customerId } = customerParams.parse(req.params);
+    return found((await pool.query(`
+      SELECT (SELECT count(*)::int FROM notes WHERE account_id=c.account_id AND customer_id=c.id) AS notes,
+             (SELECT count(*)::int FROM tasks WHERE account_id=c.account_id AND customer_id=c.id) AS tasks,
+             (SELECT count(*)::int FROM events WHERE account_id=c.account_id AND customer_id=c.id) AS events
+      FROM customers c WHERE account_id=$1 AND id=$2`, [req.accountId, customerId])).rows);
+  });
+  app.delete(path, async (req, reply) => {
+    const { customerId } = customerParams.parse(req.params);
+    found((await pool.query('DELETE FROM customers WHERE account_id=$1 AND id=$2 RETURNING id',
+      [req.accountId, customerId])).rows);
+    return reply.code(204).send();
+  });
+}

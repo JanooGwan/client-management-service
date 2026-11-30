@@ -1,0 +1,101 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { CalendarDays, LogOut, UsersRound } from "lucide-react";
+import Auth from "./Auth";
+import Workspace from "./Workspace";
+import { api, current, session, useRead } from "./data";
+import { Brand, useAction } from "./ui";
+import "./style.css";
+
+function Connection() {
+  const [attempt, setAttempt] = useState(0);
+  const { data, error } = useRead<{ status: string }>("/health", attempt);
+  return (
+    <span className="connection" role="status">
+      {error ? (
+        <button onClick={() => setAttempt((n) => n + 1)}>연결 재확인</button>
+      ) : (
+        <>
+          <i className={data?.status === "ok" ? "online" : ""} />
+          {data ? "서버 연결됨" : "서버 연결 확인 중"}
+        </>
+      )}
+    </span>
+  );
+}
+function App() {
+  const [user, setUser] = useState(current),
+    [route, setRoute] = useState(location.hash.slice(1) || "customers");
+  const action = useAction();
+  useEffect(() => {
+    const sync = () => setUser(current());
+    const move = () => setRoute(location.hash.slice(1) || "customers");
+    window.addEventListener("folio-session", sync);
+    window.addEventListener("hashchange", move);
+    return () => {
+      window.removeEventListener("folio-session", sync);
+      window.removeEventListener("hashchange", move);
+    };
+  }, []);
+  return (
+    <div className="shell">
+      <header className="mast">
+        <a href="#customers" aria-label="Folio 홈">
+          <Brand />
+        </a>
+        <span className="mast-divider" />
+        <span className="mast-label">고객 워크스페이스</span>
+        {user && (
+          <>
+            <nav>
+              <a
+                href="#customers"
+                aria-current={route !== "events" ? "page" : undefined}
+              >
+                <UsersRound />
+                고객
+              </a>
+              <a
+                href="#events"
+                aria-current={route === "events" ? "page" : undefined}
+              >
+                <CalendarDays />
+                일정
+              </a>
+            </nav>
+            <div className="account">
+              <span>{user.email}</span>
+              <button
+                aria-label="로그아웃"
+                title="로그아웃"
+                disabled={action.busy}
+                onClick={() =>
+                  void action.run(async () => {
+                    await api("/auth/logout", "POST");
+                    session(null);
+                    location.hash = "customers";
+                  })
+                }
+              >
+                <LogOut size={17} />
+              </button>
+            </div>
+          </>
+        )}
+      </header>
+      {action.error && <p role="alert">{action.error}</p>}
+      {user ? (
+        <Workspace key={user.token} route={route} />
+      ) : (
+        <main>
+          <Auth />
+        </main>
+      )}
+      <footer>
+        <Brand />
+        <Connection />
+      </footer>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

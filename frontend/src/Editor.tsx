@@ -1,0 +1,305 @@
+import { useState } from "react";
+import {
+  api,
+  labels,
+  localInput,
+  paged,
+  useRead,
+  LIMIT,
+  type Kind,
+  type Customer,
+  type RecordItem,
+} from "./data";
+import { Modal, Pages, SearchBox, Status, useAction } from "./ui";
+
+export type Edit = {
+  kind: Kind | "customer";
+  customer?: Customer;
+  item?: RecordItem;
+  remove?: boolean;
+};
+type Props = {
+  edit: Edit;
+  close: () => void;
+  done: (removedCustomer?: boolean) => void;
+};
+
+function preserveTime(input: string, original?: string) {
+  return original && localInput(original) === input
+    ? original
+    : new Date(input).toISOString();
+}
+function Picker({
+  chosen,
+  choose,
+}: {
+  chosen: string;
+  choose: (id: string) => void;
+}) {
+  const [q, setQ] = useState(""),
+    [p, page] = useState(0),
+    [v, refresh] = useState(0);
+  const { data, error } = useRead<Customer[]>(
+    paged("/api/customers?q=" + encodeURIComponent(q), p),
+    v,
+  );
+  return (
+    <div className="picker">
+      <b>고객 선택</b>
+      <SearchBox
+        value={q}
+        change={(v) => {
+          setQ(v);
+          page(0);
+        }}
+      />
+      {data ? (
+        <>
+          <div className="choices">
+            {data.slice(0, LIMIT).map((c) => (
+              <label key={c.id}>
+                <input
+                  type="radio"
+                  name="customer"
+                  required
+                  checked={chosen === c.id}
+                  onChange={() => choose(c.id)}
+                />
+                {c.name} <small>{c.phone}</small>
+              </label>
+            ))}
+            {!data.length && (
+              <p>고객이 없습니다. 고객 목록에서 먼저 등록하세요.</p>
+            )}
+          </div>
+          <Pages page={p} more={data.length > LIMIT} change={page} />
+        </>
+      ) : (
+        <Status error={error} retry={() => refresh(v + 1)} />
+      )}
+    </div>
+  );
+}
+export default function Editor({ edit, close, done }: Props) {
+  const { kind, customer, item, remove } = edit;
+  const isCustomer = kind === "customer",
+    existing = isCustomer ? customer : item;
+  const [selected, setSelected] = useState(
+    customer?.id || item?.customer_id || "",
+  );
+  const [start, setStart] = useState(() => localInput(item?.starts_at)),
+    [end, setEnd] = useState(() =>
+      localInput(item?.ends_at || new Date(Date.now() + 3600000).toISOString()),
+    );
+  const [attempt, retry] = useState(0);
+  const preview = useRead<Record<Kind, number>>(
+    remove && isCustomer && customer
+      ? "/api/customers/" + customer.id + "/deletion-preview"
+      : null,
+    attempt,
+  );
+  const action = useAction();
+  const name = isCustomer ? "고객" : labels[kind];
+  const title = name + " " + (remove ? "삭제" : existing ? "수정" : "추가");
+  return (
+    <Modal
+      title={title}
+      close={() => {
+        if (!action.busy) close();
+      }}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (remove && isCustomer && !preview.data) return;
+          const fields = new FormData(e.currentTarget);
+          const str = (k: string) => String(fields.get(k) ?? "").trim();
+          void action.run(async () => {
+            const base = "/api/customers";
+            const path = isCustomer
+              ? customer
+                ? base + "/" + customer.id
+                : base
+              : base +
+                "/" +
+                selected +
+                "/" +
+                kind +
+                (item ? "/" + item.id : "");
+            if (remove) {
+              await api(path, "DELETE");
+              done(isCustomer);
+              return;
+            }
+            let body: object;
+            if (isCustomer)
+              body = {
+                name: str("name"),
+                email: str("email") || null,
+                phone: str("phone") || null,
+              };
+            else if (kind === "notes")
+              body = {
+                body: str("body"),
+                consulted_at: preserveTime(
+                  str("consulted_at"),
+                  item?.consulted_at,
+                ),
+              };
+            else if (kind === "tasks")
+              body = {
+                title: str("title"),
+                completed: item?.completed ?? false,
+              };
+            else {
+              if (!selected) throw new Error("고객을 선택하세요.");
+              body = {
+                title: str("title"),
+                starts_at: preserveTime(start, item?.starts_at),
+                ends_at: preserveTime(end, item?.ends_at),
+              };
+            }
+            await api(path, existing ? "PUT" : "POST", body);
+            done();
+          });
+        }}
+      >
+        {remove ? (
+          <>
+            <p>
+              <strong>
+                {customer && isCustomer ? customer.name : item?.title || name}
+              </strong>{" "}
+              항목을 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.
+            </p>
+            {isCustomer &&
+              customer &&
+              (preview.data ? (
+                <p>
+                  연결된 상담 메모 {preview.data.notes}개, 할 일{" "}
+                  {preview.data.tasks}개, 일정 {preview.data.events}개도 함께
+                  삭제됩니다.
+                </p>
+              ) : (
+                <Status
+                  error={preview.error}
+                  retry={() => retry(attempt + 1)}
+                />
+              ))}
+          </>
+        ) : isCustomer ? (
+          <>
+            <label>
+              고객 이름
+              <input
+                name="name"
+                maxLength={160}
+                required
+                defaultValue={customer?.name}
+                autoFocus
+              />
+            </label>
+            <label>
+              전화번호
+              <input
+                name="phone"
+                type="tel"
+                maxLength={40}
+                defaultValue={customer?.phone || ""}
+              />
+            </label>
+            <label>
+              이메일
+              <input
+                name="email"
+                type="email"
+                maxLength={254}
+                defaultValue={customer?.email || ""}
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            {!customer && !item ? (
+              <Picker chosen={selected} choose={setSelected} />
+            ) : null}
+            {kind === "notes" ? (
+              <>
+                <label>
+                  상담 일시
+                  <input
+                    type="datetime-local"
+                    name="consulted_at"
+                    required
+                    defaultValue={localInput(item?.consulted_at)}
+                  />
+                </label>
+                <label>
+                  상담 내용
+                  <textarea
+                    aria-label="상담 내용"
+                    name="body"
+                    required
+                    rows={6}
+                    maxLength={10000}
+                    defaultValue={item?.body}
+                  />
+                </label>
+              </>
+            ) : (
+              <label>
+                {name} 제목
+                <input
+                  name="title"
+                  maxLength={240}
+                  required
+                  autoFocus
+                  defaultValue={item?.title}
+                />
+              </label>
+            )}
+            {kind === "events" && (
+              <>
+                <label>
+                  시작 일시
+                  <input
+                    type="datetime-local"
+                    required
+                    value={start}
+                    onChange={(e) => setStart(e.target.value)}
+                  />
+                </label>
+                <label>
+                  종료 일시
+                  <input
+                    type="datetime-local"
+                    required
+                    min={start}
+                    value={end}
+                    onChange={(e) => setEnd(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
+          </>
+        )}
+        {action.error && <p role="alert">{action.error}</p>}
+        <div className="actions">
+          <button type="button" disabled={action.busy} onClick={close}>
+            취소
+          </button>
+          <button
+            className={"primary " + (remove ? "danger" : "")}
+            disabled={
+              action.busy ||
+              (!selected && !isCustomer) ||
+              Boolean(remove && isCustomer && !preview.data)
+            }
+          >
+            {action.busy ? "처리 중…" : remove ? "삭제" : "저장"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

@@ -1,0 +1,39 @@
+import Fastify from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import type pg from 'pg';
+import { ZodError } from 'zod';
+import { authenticate, authRoutes } from './auth.ts';
+import { customerRoutes } from './customers.ts';
+import { recordRoutes } from './records.ts';
+
+export async function buildApp(pool: pg.Pool) {
+  const app = Fastify({ logger: false, bodyLimit: 65536 });
+  await app.register(rateLimit, { global: false });
+  app.decorateRequest('accountId', '');
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+  });
+  app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, _req, reply) => {
+    if (error instanceof ZodError) {
+      return reply.code(400).send({ error: '입력값을 확인하세요.', fields: error.issues.map(i => i.path.join('.')) });
+    }
+    if (error.code === '23503') return reply.code(404).send({ error: '연결된 항목을 찾을 수 없습니다.' });
+    if (error.code === '22021') return reply.code(400).send({ error: '저장할 수 없는 문자가 포함되어 있습니다.' });
+    const status = error.statusCode ?? 500;
+    if (status >= 500) console.error('API 요청 처리 오류', _req.id);
+    return reply.code(status).send({ error: status >= 500 ? '서버 오류가 발생했습니다.' :
+      ({ 401: '로그인이 필요합니다.', 404: '항목을 찾을 수 없습니다.', 429: '잠시 후 다시 시도하세요.' } as Record<number,string>)[status] ?? '요청을 확인하세요.' });
+  });
+  app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: '경로를 찾을 수 없습니다.' }));
+  app.get('/health', async () => {
+    await pool.query('SELECT 1');
+    return { status: 'ok' };
+  });
+  authRoutes(app, pool);
+  await app.register(async api => {
+    api.addHook('preHandler', authenticate(pool));
+    customerRoutes(api, pool);
+    recordRoutes(api, pool);
+  }, { prefix: '/api' });
+  return app;
+}

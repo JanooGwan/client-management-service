@@ -1,0 +1,427 @@
+import { useState } from "react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  ListTodo,
+  NotebookText,
+  Pencil,
+  Plus,
+  Trash2,
+  UsersRound,
+} from "lucide-react";
+import {
+  api,
+  dateTime,
+  labels,
+  LIMIT,
+  paged,
+  useRead,
+  type Customer,
+  type Kind,
+  type RecordItem,
+} from "./data";
+import Editor, { type Edit } from "./Editor";
+import { Empty, Pages, SearchBox, Status, useAction } from "./ui";
+
+type Common = { version: number; refresh: () => void; edit: (v: Edit) => void };
+const icons = { tasks: ListTodo, notes: NotebookText, events: CalendarDays };
+function Heading({
+  tag,
+  title,
+  add,
+  onAdd,
+}: {
+  tag: string;
+  title: string;
+  add: string;
+  onAdd: () => void;
+}) {
+  return (
+    <div className="page-heading">
+      <div>
+        <p className="eyebrow">
+          <span className="dot" />
+          {tag}
+        </p>
+        <h1>{title}</h1>
+      </div>
+      <button className="primary" onClick={onAdd}>
+        <Plus size={17} />
+        {add}
+      </button>
+    </div>
+  );
+}
+function Customers({
+  version,
+  refresh,
+  edit,
+  q,
+  search,
+  page,
+  setPage,
+}: Common & {
+  q: string;
+  search: (q: string) => void;
+  page: number;
+  setPage: (p: number) => void;
+}) {
+  const { data, error } = useRead<Customer[]>(
+    paged("/api/customers?q=" + encodeURIComponent(q), page),
+    version,
+  );
+  return (
+    <>
+      <Heading
+        title="고객 목록"
+        tag="CLIENT DIRECTORY"
+        add="고객 추가"
+        onAdd={() => edit({ kind: "customer" })}
+      />
+      <div className="toolbar">
+        <SearchBox value={q} change={search} />
+      </div>
+      <div className="directory">
+        <div className="table-head">
+          <span>고객 이름</span>
+          <span>전화번호</span>
+          <span>이메일</span>
+        </div>
+        {!data ? (
+          <Status error={error} retry={refresh} />
+        ) : data.length ? (
+          data.slice(0, LIMIT).map((c, i) => (
+            <a className="customer-row" key={c.id} href={"#customer/" + c.id}>
+              <strong>
+                <span className={"avatar color" + (i % 4)}>
+                  {Array.from(c.name)[0]}
+                </span>
+                {c.name}
+              </strong>
+              <span>{c.phone || "—"}</span>
+              <span>{c.email || "—"}</span>
+              <ChevronRight size={17} />
+            </a>
+          ))
+        ) : (
+          <Empty>
+            {q
+              ? "검색 결과가 없습니다."
+              : page
+                ? "이 페이지에 고객이 없습니다."
+                : "등록된 고객이 없습니다."}
+            <button
+              onClick={() =>
+                q ? search("") : page ? setPage(0) : edit({ kind: "customer" })
+              }
+            >
+              {q ? "검색어 지우기" : page ? "처음으로" : "첫 고객 추가"}
+            </button>
+          </Empty>
+        )}
+      </div>
+      <Pages
+        page={page}
+        more={!!data && data.length > LIMIT}
+        change={setPage}
+      />
+    </>
+  );
+}
+function Records({
+  kind,
+  customer,
+  version,
+  refresh,
+  edit,
+}: Common & { kind: Kind; customer?: Customer }) {
+  const [page, setPage] = useState(0),
+    [from, setFrom] = useState(""),
+    [to, setTo] = useState("");
+  const action = useAction();
+  const params = new URLSearchParams();
+  if (from) params.set("from", new Date(from + "T00:00:00").toISOString());
+  if (to) {
+    const d = new Date(to + "T00:00:00");
+    d.setDate(d.getDate() + 1);
+    params.set("to", d.toISOString());
+  }
+  const path = customer
+    ? "/api/customers/" + customer.id + "/" + kind
+    : "/api/events?" + params;
+  const { data, error } = useRead<RecordItem[]>(paged(path, page), version);
+  const Icon = icons[kind];
+  const add = () => edit({ kind, customer });
+  return (
+    <>
+      {!customer ? (
+        <>
+          <Heading
+            title="전체 일정"
+            tag="WORKSPACE CALENDAR"
+            add="일정 추가"
+            onAdd={add}
+          />
+          <div className="toolbar dates">
+            <label>
+              시작 날짜
+              <input
+                type="date"
+                max={to || undefined}
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </label>
+            <label>
+              종료 날짜
+              <input
+                type="date"
+                min={from || undefined}
+                value={to}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </label>
+            <button
+              onClick={() => {
+                setFrom("");
+                setTo("");
+                setPage(0);
+              }}
+            >
+              전체 기간
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="section-head">
+          <h2>{labels[kind]}</h2>
+          <button onClick={add}>
+            <Plus size={16} />
+            {labels[kind]} 추가
+          </button>
+        </div>
+      )}
+      {action.error && <p role="alert">{action.error}</p>}
+      {!data ? (
+        <Status error={error} retry={refresh} />
+      ) : !data.length ? (
+        <Empty>
+          {page
+            ? "이 페이지에 항목이 없습니다."
+            : "표시할 " + labels[kind] + " 항목이 없습니다."}
+        </Empty>
+      ) : (
+        data.slice(0, LIMIT).map((item) => (
+          <article className="record" key={item.id}>
+            {kind === "tasks" ? (
+              <button
+                className={"tick " + (item.completed ? "checked" : "")}
+                disabled={action.busy}
+                aria-label={
+                  item.title +
+                  (item.completed ? " 미완료로 변경" : " 완료로 변경")
+                }
+                aria-pressed={item.completed}
+                onClick={() =>
+                  void action.run(async () => {
+                    await api(path + "/" + item.id, "PUT", {
+                      title: item.title,
+                      completed: !item.completed,
+                    });
+                    refresh();
+                  })
+                }
+              >
+                {item.completed && <Check size={15} />}
+              </button>
+            ) : (
+              <Icon size={18} />
+            )}
+            <div className="record-text">
+              {kind === "events" && (
+                <small>
+                  {dateTime(item.starts_at!)} – {dateTime(item.ends_at!)}
+                </small>
+              )}
+              {kind === "notes" && (
+                <small>{dateTime(item.consulted_at!)}</small>
+              )}
+              <p className={item.completed ? "completed" : ""}>
+                {item.body || item.title}
+              </p>
+              {kind === "tasks" && (
+                <small>{item.completed ? "완료" : "미완료"}</small>
+              )}
+              {!customer && (
+                <a href={"#customer/" + item.customer_id}>
+                  {item.customer_name}
+                  <ArrowUpRight size={13} />
+                </a>
+              )}
+            </div>
+            <button
+              className="icon"
+              aria-label={labels[kind] + " 수정"}
+              onClick={() => edit({ kind, customer, item })}
+            >
+              <Pencil size={16} />
+            </button>
+            <button
+              className="icon"
+              aria-label={labels[kind] + " 삭제"}
+              onClick={() => edit({ kind, customer, item, remove: true })}
+            >
+              <Trash2 size={16} />
+            </button>
+          </article>
+        ))
+      )}
+      <Pages
+        page={page}
+        more={!!data && data.length > LIMIT}
+        change={setPage}
+      />
+    </>
+  );
+}
+function Detail({ id, ...common }: Common & { id: string }) {
+  const { data: customer, error } = useRead<Customer>(
+    "/api/customers/" + encodeURIComponent(id),
+    common.version,
+  );
+  const [kind, setKind] = useState<Kind>("tasks");
+  return (
+    <>
+      <a className="back" href="#customers">
+        <ArrowLeft size={16} />
+        고객 목록
+      </a>
+      {!customer ? (
+        <Status error={error} retry={common.refresh} />
+      ) : (
+        <>
+          <div className="page-heading">
+            <div>
+              <p className="eyebrow">
+                <span className="dot" />
+                CLIENT PROFILE
+              </p>
+              <h1>{customer.name}</h1>
+              <p className="contact">
+                {[customer.phone, customer.email].filter(Boolean).join(" · ") ||
+                  "등록된 연락처 없음"}
+              </p>
+            </div>
+            <div className="row-actions">
+              <button
+                onClick={() => common.edit({ kind: "customer", customer })}
+              >
+                <Pencil size={15} />
+                정보 수정
+              </button>
+              <button
+                aria-label="고객 삭제"
+                className="icon"
+                onClick={() =>
+                  common.edit({ kind: "customer", customer, remove: true })
+                }
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          </div>
+          <div className="tabs">
+            {(["tasks", "notes", "events"] as Kind[]).map((k) => {
+              const Icon = icons[k];
+              return (
+                <button
+                  key={k}
+                  aria-pressed={kind === k}
+                  onClick={() => setKind(k)}
+                >
+                  <Icon size={17} />
+                  {labels[k]}
+                </button>
+              );
+            })}
+          </div>
+          <Records key={kind} kind={kind} customer={customer} {...common} />
+        </>
+      )}
+    </>
+  );
+}
+export default function Workspace({ route }: { route: string }) {
+  const [editor, edit] = useState<Edit | null>(null),
+    [version, setVersion] = useState(0),
+    [q, setQ] = useState(""),
+    [page, setPage] = useState(0),
+    [notice, setNotice] = useState("");
+  const refresh = () => setVersion((v) => v + 1);
+  const common = {
+    version,
+    refresh,
+    edit: (v: Edit) => {
+      setNotice("");
+      edit(v);
+    },
+  };
+  const id = route.startsWith("customer/") ? route.slice(9) : null;
+  return (
+    <main className="workspace">
+      <div className="crumb">
+        <UsersRound size={15} /> 워크스페이스 <ChevronRight size={14} />
+        {route === "events" ? "일정" : "고객"}
+      </div>
+      {notice && (
+        <p className="notice" role="status">
+          <Check size={15} />
+          {notice}
+          <button aria-label="알림 닫기" onClick={() => setNotice("")}>
+            ×
+          </button>
+        </p>
+      )}
+      {id ? (
+        <Detail key={id} id={id} {...common} />
+      ) : route === "events" ? (
+        <Records {...common} kind="events" />
+      ) : (
+        <Customers
+          {...common}
+          q={q}
+          page={page}
+          setPage={setPage}
+          search={(s) => {
+            setQ(s);
+            setPage(0);
+          }}
+        />
+      )}
+      {editor && (
+        <Editor
+          edit={editor}
+          close={() => edit(null)}
+          done={(removed) => {
+            setNotice(editor.remove ? "삭제했습니다." : "저장했습니다.");
+            edit(null);
+            refresh();
+            if (removed) {
+              location.hash = "customers";
+              setPage(0);
+            }
+          }}
+        />
+      )}
+    </main>
+  );
+}

@@ -1,0 +1,81 @@
+import type { FastifyInstance } from 'fastify';
+import type pg from 'pg';
+import { z } from 'zod';
+import { customerParams, found, page } from './customers.ts';
+
+const timestamp = z.iso.datetime({ offset: true })
+  .refine(value => Number.isFinite(Date.parse(value)), '시간대를 확인하세요.')
+  .transform(value => new Date(value).toISOString());
+const title = z.string().trim().min(1).max(240);
+const notes = z.strictObject({ body: z.string().trim().min(1).max(10000), consulted_at: timestamp });
+const tasks = z.strictObject({ title, completed: z.boolean().default(false) });
+const events = z.strictObject({ title, starts_at: timestamp, ends_at: timestamp })
+  .refine(event => Date.parse(event.ends_at) >= Date.parse(event.starts_at), '종료 시각을 확인하세요.');
+
+const resources = [
+  { table: 'notes', schema: notes, fields: ['body', 'consulted_at'], extra: ', created_at', order: 'consulted_at DESC' },
+  { table: 'tasks', schema: tasks, fields: ['title', 'completed'], extra: ', created_at', order: 'completed, created_at DESC' },
+  { table: 'events', schema: events, fields: ['title', 'starts_at', 'ends_at'], extra: '', order: 'starts_at' }
+] as const;
+const recordParams = customerParams.extend({ recordId: z.uuid() });
+
+export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
+  for (const { table, schema, fields, extra, order } of resources) {
+    // SQL identifiers come exclusively from the fixed resource definitions above.
+    const columns = fields.join(', ');
+    const projection = 'id, customer_id, ' + columns + extra;
+    const scope = 'account_id = $1 AND customer_id = $2 AND id = $3';
+    const collection = '/customers/:customerId/' + table;
+    const item = collection + '/:recordId';
+
+    app.get(collection, async req => {
+      const { customerId } = customerParams.parse(req.params);
+      const { limit, offset } = page.parse(req.query);
+      const owner = [req.accountId, customerId];
+      found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2', owner)).rows);
+      return (await pool.query(`
+        SELECT ${projection} FROM ${table} WHERE account_id=$1 AND customer_id=$2
+        ORDER BY ${order}, id LIMIT $3 OFFSET $4`, [...owner, limit, offset])).rows;
+    });
+    app.post(collection, async (req, reply) => {
+      const { customerId } = customerParams.parse(req.params);
+      const data: Record<string, unknown> = schema.parse(req.body);
+      const placeholders = fields.map((_, i) => '$' + (i + 3)).join(', ');
+      const result = await pool.query(`
+        INSERT INTO ${table} (account_id, customer_id, ${columns})
+        SELECT account_id, id, ${placeholders} FROM customers WHERE account_id=$1 AND id=$2
+        RETURNING ${projection}`, [req.accountId, customerId, ...fields.map(field => data[field])]);
+      return reply.code(201).send(found(result.rows));
+    });
+    app.get(item, async req => {
+      const { customerId, recordId } = recordParams.parse(req.params);
+      return found((await pool.query(`SELECT ${projection} FROM ${table} WHERE ${scope}`,
+        [req.accountId, customerId, recordId])).rows);
+    });
+    app.put(item, async req => {
+      const { customerId, recordId } = recordParams.parse(req.params);
+      const data: Record<string, unknown> = schema.parse(req.body);
+      const assignments = fields.map((field, i) => field + '=$' + (i + 4)).join(', ');
+      return found((await pool.query(`UPDATE ${table} SET ${assignments} WHERE ${scope} RETURNING ${projection}`,
+        [req.accountId, customerId, recordId, ...fields.map(field => data[field])])).rows);
+    });
+    app.delete(item, async (req, reply) => {
+      const { customerId, recordId } = recordParams.parse(req.params);
+      found((await pool.query(`DELETE FROM ${table} WHERE ${scope} RETURNING id`,
+        [req.accountId, customerId, recordId])).rows);
+      return reply.code(204).send();
+    });
+  }
+
+  const calendar = page.extend({ from: timestamp.optional(), to: timestamp.optional() })
+    .refine(range => !range.from || !range.to || Date.parse(range.from) < Date.parse(range.to));
+  app.get('/events', async req => {
+    const { from, to, limit, offset } = calendar.parse(req.query);
+    return (await pool.query(`
+      SELECT e.id, e.customer_id, c.name AS customer_name, e.title, e.starts_at, e.ends_at
+      FROM events e JOIN customers c ON (c.account_id, c.id) = (e.account_id, e.customer_id)
+      WHERE e.account_id=$1 AND ($2::timestamptz IS NULL OR e.ends_at >= $2)
+        AND ($3::timestamptz IS NULL OR e.starts_at < $3)
+      ORDER BY e.starts_at, e.id LIMIT $4 OFFSET $5`, [req.accountId, from, to, limit, offset])).rows;
+  });
+}
