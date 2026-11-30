@@ -18,6 +18,8 @@ npm run dev
 
 ## Render에 무료 데모 배포하기
 
+Render는 저장소 루트의 [Dockerfile](Dockerfile)로 웹을 빌드하고 Ubuntu 24.04 LTS에서 Node.js 24로 API와 웹을 실행한다. 로컬에서도 저장소 루트에서 `docker build -t meetly-crm .`로 같은 이미지를 만들 수 있다.
+
 1. Render에 로그인하고 [배포 화면 열기](https://render.com/deploy?repo=https://github.com/JanooGwan/client-management-service)를 선택한다. 저장소가 보이지 않으면 Render GitHub 앱에 이 저장소 접근을 허용한다.
 2. `main`의 [render.yaml](render.yaml)을 사용한다. 웹과 PostgreSQL 모두 **Free**로 표시되는지 확인하고 배포한다. 기본 리전은 싱가포르다. DB 내부 주소는 자동 연결되며, 서버가 시작할 때 미적용 마이그레이션을 실행한다.
 3. 웹 서비스 상태가 **Live**가 되면 Render가 발급한 주소에서 로그인 화면을 열고 `/health`가 `{"status":"ok"}`를 반환하는지 확인한다.
