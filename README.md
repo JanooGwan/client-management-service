@@ -16,6 +16,25 @@ npm run dev
 
 개발 서버는 5173번 포트에서 열리며 API와 인증 요청을 같은 컴퓨터의 3000번 포트로 전달한다. 회원가입 후 로그인하면 고객, 상담 메모, 할 일, 일정을 관리할 수 있다. 로그인 세션은 브라우저 탭의 세션 저장소에 보관하고, 고객 정보는 API로 조회한다. 빌드와 타입 검사는 `npm run build`, 빌드 결과의 로컬 확인은 `npm run preview`를 사용한다.
 
+## Oracle Ubuntu VM에서 실행하기
+
+Ubuntu 24.04 ARM64 VM 한 대에서 앱과 PostgreSQL 17을 실행한다. VM에는 [Ubuntu용 Docker Engine과 Compose 플러그인](https://docs.docker.com/engine/install/ubuntu/)이 필요하다. 아래 명령은 VM에 SSH로 접속한 뒤 Docker를 실행할 권한이 있는 계정으로 사용한다.
+
+```sh
+git clone https://github.com/JanooGwan/client-management-service.git
+cd client-management-service
+# 최초 설치 때 DB 암호를 생성한다. 기존 .env가 있으면 보존한다.
+(umask 077; set -C; printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)" > .env)
+docker compose up -d --build --wait
+curl -fsS http://127.0.0.1:3000/health
+```
+
+`{"status":"ok"}`는 앱에서 DB 쿼리까지 성공했다는 뜻이다. Termius에서 **Local Port Forwarding**을 만들고 SSH 호스트는 같은 VM, 로컬 포트는 `13000`, 원격 목적지는 `127.0.0.1:3000`으로 설정한다. 터널을 연결한 뒤 내 PC에서 `http://127.0.0.1:13000`을 열어 가상 계정으로 가입과 로그인을 확인한다.
+
+앱 포트는 VM의 루프백에만 연결하고 DB는 Compose 내부에서 접근한다. VM 재부팅 시 Docker가 시작되면 서비스도 재시작한다. 같은 디렉터리에서 `docker compose down` 후 다시 올려도 DB는 볼륨에 보존된다. `down -v`는 DB 볼륨까지 삭제한다. 업데이트는 검증된 커밋을 받은 뒤 같은 디렉터리에서 `docker compose up -d --build --wait`를 실행한다.
+
+공개 전환 시에는 HTTPS 리버스 프록시를 앱 앞에 두고, 보존할 기존 데이터의 백업·복원과 최종 쓰기 중단 시점을 확인한 뒤 도메인을 전환한다. VM 테스트는 별도 DB에서 시작한다.
+
 ## Render에 무료 데모 배포하기
 
 Render는 저장소 루트의 [Dockerfile](Dockerfile)로 웹을 빌드하고 Ubuntu 24.04 LTS에서 Node.js 24로 API와 웹을 실행한다. 로컬에서도 저장소 루트에서 `docker build -t meetly-crm .`로 같은 이미지를 만들 수 있다.

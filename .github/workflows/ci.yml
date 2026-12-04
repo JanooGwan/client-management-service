@@ -55,3 +55,20 @@ jobs:
           trap 'docker rm -f meetly-ci' EXIT
           curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$PORT/health"
           curl --fail --silent --show-error "http://127.0.0.1:$PORT/" | grep -q 'Folio'
+
+  oracle-vm:
+    name: Ubuntu ARM64 with PostgreSQL
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    env:
+      POSTGRES_PASSWORD: ci_only
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: docker compose up --build --wait --wait-timeout 120
+      - name: Verify CRM and Ubuntu ARM64
+        run: |
+          docker compose exec -T app sh -ec '. /etc/os-release; test "$ID:$VERSION_ID" = ubuntu:24.04; test "$(uname -m)" = aarch64'
+          curl -fsS http://127.0.0.1:3000/health
+          curl -fsS http://127.0.0.1:3000/ | grep -q 'Folio'
