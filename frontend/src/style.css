@@ -448,9 +448,6 @@ textarea {
   border: 0;
   padding: 0;
 }
-.input-icon:focus-within {
-  border-color: var(--forest);
-}
 
 .search button {
   border: 0;
