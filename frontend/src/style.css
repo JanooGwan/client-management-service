@@ -14,6 +14,9 @@
   --line: #d6d5ca;
   --accent: #d65a36;
   --muted: #686b62;
+  --forest: #344f40;
+  --forest-hover: #283e32;
+  --field-edge: #868e80;
 }
 * {
   box-sizing: border-box;
@@ -123,8 +126,7 @@ h2 {
     sans-serif;
   letter-spacing: -2.6px;
 }
-.brand > span,
-.art-copy h2 > span {
+.brand > span {
   color: var(--accent);
 }
 .brand-icon {
@@ -199,9 +201,7 @@ h2 {
   border: 0;
 }
 .eyebrow,
-.crumb,
-.folder-label,
-.sheet small {
+.crumb {
   font-family: ui-monospace, "SFMono-Regular", monospace;
 }
 .eyebrow {
@@ -222,7 +222,7 @@ h2 {
 }
 .auth-layout {
   display: grid;
-  grid-template-columns: 1.1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   margin: clamp(25px, 4vw, 60px) 0;
   min-height: 540px;
   border: 1px solid var(--line);
@@ -238,7 +238,7 @@ h2 {
   background-color: #e4e7d7;
   background-image:
     url("./grain.png"), linear-gradient(135deg, #ececdf 0%, #d8dfc9 90%);
-  border-right: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
 }
 .archive-art:after {
   content: "";
@@ -261,7 +261,7 @@ h2 {
   font-weight: 750;
   line-height: 1.06;
   letter-spacing: -0.075em;
-  margin: 22px 0 13px;
+  margin: 0 0 16px;
 }
 .art-copy > p:last-child {
   font-size: 15px;
@@ -304,7 +304,7 @@ h2 {
 }
 .back-sheet {
   transform: translate(-5px, -27px) rotate(-8deg);
-  color: #827e68;
+  color: var(--muted);
   border-top: 7px solid #c7ac7d;
 }
 .back-sheet b {
@@ -319,11 +319,6 @@ h2 {
 .front-sheet {
   transform: translate(19px, -29px) rotate(9deg);
   background-color: #fffbec;
-}
-.front-sheet small {
-  font-size: 8px;
-  letter-spacing: 0.2em;
-  color: #707064;
 }
 .illustrated-name {
   font-weight: 750;
@@ -366,12 +361,9 @@ h2 {
   color: #343c30;
   padding: 7px 11px;
   border-radius: 2px;
-  font-size: 9px;
-  letter-spacing: 0.05em;
+  font-size: 13px;
+  font-weight: 600;
   box-shadow: 0 1px 3px #0002;
-}
-.folder-label span {
-  color: #a3a48f;
 }
 .rivet {
   width: 7px;
@@ -393,7 +385,7 @@ h2 {
 }
 .auth-inner h1 {
   font-size: 45px;
-  margin: 16px 0 10px;
+  margin: 0 0 10px;
 }
 .muted,
 .contact {
@@ -426,13 +418,17 @@ textarea {
 textarea {
   resize: vertical;
 }
+.auth-field {
+  display: grid;
+  gap: 8px;
+}
 .input-icon {
   display: flex;
   align-items: center;
   background: #fffefa;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-edge);
   border-radius: 7px;
-  padding: 0 12px;
+  padding: 0 4px 0 12px;
   color: #6e7369;
 }
 .input-icon svg {
@@ -441,17 +437,32 @@ textarea {
 .input-icon input {
   border: 0;
   background: transparent;
+  font-size: 16px;
   font-weight: 400;
   padding: 13px 10px;
 }
-.input-icon button,
+.input-icon button {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  padding: 0;
+}
+
 .search button {
   border: 0;
   padding: 4px;
 }
 .auth-inner .submit {
+  min-height: 48px;
   margin-top: 5px;
   justify-content: space-between;
+  background: var(--forest);
+  border-color: var(--forest);
+}
+.auth-inner .submit:hover:not(:disabled),
+.auth-inner .submit:active:not(:disabled) {
+  background: var(--forest-hover);
 }
 .auth-switch {
   margin-top: 27px;
@@ -461,6 +472,7 @@ textarea {
   color: var(--muted);
 }
 .auth-switch button {
+  min-height: 44px;
   border: 0;
   padding: 5px 8px;
   text-decoration: underline;
@@ -808,32 +820,34 @@ dialog::backdrop {
     font-size: 14px;
   }
   .auth-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
     margin: 17px 0 24px;
   }
   .archive-art {
-    min-height: 175px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    min-height: 142px;
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
   }
   .art-copy {
     padding: 22px;
   }
   .art-copy h2 {
-    font-size: 36px;
-    margin: 13px 0 0;
+    max-width: 55%;
+    font-size: clamp(26px, 6.8vw, 36px);
+    margin: 0;
   }
   .art-copy > p:last-child {
     display: none;
   }
   .still {
-    transform: scale(0.47) rotate(-10deg);
+    transform: scale(0.43) rotate(-10deg);
     transform-origin: right bottom;
     right: 6%;
     bottom: 13%;
   }
   .auth-panel {
-    padding: 30px 22px;
+    padding: 26px 22px 18px;
   }
   .auth-inner {
     width: 100%;
@@ -903,9 +917,6 @@ dialog::backdrop {
   }
   footer {
     padding: 14px 0;
-  }
-  .auth-inner .eyebrow {
-    font-size: 10px;
   }
 }
 @media (max-width: 380px) {

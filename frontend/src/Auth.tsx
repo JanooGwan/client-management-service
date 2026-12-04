@@ -15,12 +15,9 @@ function ArchiveArt() {
   return (
     <aside className="archive-art" aria-label="고객 워크스페이스 소개">
       <div className="art-copy">
-        <p className="eyebrow">
-          <span className="dot" /> CLIENT WORKSPACE
-        </p>
         <h2>
           고객의 기록을
-          <br />한 곳에<span>.</span>
+          <br />한 곳에.
         </h2>
         <p>연락처부터 상담 메모, 할 일과 일정까지.</p>
       </div>
@@ -33,7 +30,6 @@ function ArchiveArt() {
           <i />
         </div>
         <div className="sheet front-sheet">
-          <small>CLIENT FILE</small>
           <Paperclip className="clip" size={35} />
           <div className="illustrated-name">고객 카드</div>
           <i />
@@ -44,7 +40,7 @@ function ArchiveArt() {
         </div>
         <div className="folder-front">
           <div className="folder-label">
-            고객 기록 <span> / </span> CLIENT FILES
+            고객 기록
           </div>
           <div className="rivet" />
         </div>
@@ -61,13 +57,8 @@ export default function Auth() {
   const { run, error, busy, clearError } = useAction();
   return (
     <div className="auth-layout">
-      <ArchiveArt />
       <section className="auth-panel">
         <div className="auth-inner">
-          <p className="eyebrow">
-            <span className="dot" />{" "}
-            {register ? "NEW ACCOUNT" : "ACCOUNT ACCESS"}
-          </p>
           <h1>{register ? "회원가입" : "로그인"}</h1>
           <p className="muted">
             {register
@@ -94,11 +85,12 @@ export default function Auth() {
               });
             }}
           >
-            <label>
-              이메일
+            <div className="auth-field">
+              <label htmlFor="auth-email">이메일</label>
               <div className="input-icon">
                 <AtSign />
                 <input
+                  id="auth-email"
                   type="email"
                   autoComplete="username"
                   value={email}
@@ -107,13 +99,13 @@ export default function Auth() {
                   placeholder="name@example.com"
                 />
               </div>
-            </label>
-            <label>
-              비밀번호
+            </div>
+            <div className="auth-field">
+              <label htmlFor="auth-password">비밀번호</label>
               <div className="input-icon">
                 <LockKeyhole />
                 <input
-                  aria-label="비밀번호"
+                  id="auth-password"
                   type={show ? "text" : "password"}
                   autoComplete={register ? "new-password" : "current-password"}
                   value={pass}
@@ -131,7 +123,7 @@ export default function Auth() {
                   {show ? <EyeOff /> : <Eye />}
                 </button>
               </div>
-            </label>
+            </div>
             {error && <p role="alert">{error}</p>}
             {notice && <p role="status">{notice}</p>}
             <button className="primary submit" disabled={busy}>
@@ -154,6 +146,7 @@ export default function Auth() {
           </div>
         </div>
       </section>
+      <ArchiveArt />
     </div>
   );
 }
