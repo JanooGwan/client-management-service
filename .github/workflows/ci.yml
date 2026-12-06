@@ -55,3 +55,39 @@ jobs:
           trap 'docker rm -f meetly-ci' EXIT
           curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$PORT/health"
           curl --fail --silent --show-error "http://127.0.0.1:$PORT/" | grep -q 'Folio'
+      - name: Save verified image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save meetly:ci -o "${RUNNER_TEMP}/meetly.tar"
+
+      - name: Upload verified image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: meetly-image
+          path: ${{ runner.temp }}/meetly.tar
+          retention-days: 1
+  publish:
+    name: Publish image to GHCR
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Download verified image
+        uses: actions/download-artifact@v4
+        with:
+          name: meetly-image
+          path: ${{ runner.temp }}
+
+      - name: Publish image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/janoogwan/client-management-service
+        run: |
+          docker load -i "${RUNNER_TEMP}/meetly.tar"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag meetly:ci "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:$GITHUB_SHA"
