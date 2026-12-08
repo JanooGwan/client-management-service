@@ -13,7 +13,6 @@ import {
   Phone,
   Plus,
   Trash2,
-  UsersRound,
 } from "lucide-react";
 import {
   api,
@@ -36,25 +35,17 @@ import "./customer.css";
 type Common = { version: number; refresh: () => void; edit: (v: Edit) => void };
 const icons = { tasks: ListTodo, notes: NotebookText, events: CalendarDays };
 function Heading({
-  tag,
   title,
   add,
   onAdd,
 }: {
-  tag: string;
   title: string;
   add: string;
   onAdd: () => void;
 }) {
   return (
     <div className="page-heading">
-      <div>
-        <p className="eyebrow">
-          <span className="dot" />
-          {tag}
-        </p>
-        <h1>{title}</h1>
-      </div>
+      <h1>{title}</h1>
       <button className="primary" onClick={onAdd}>
         <Plus size={17} />
         {add}
@@ -87,7 +78,6 @@ function Customers({
     <>
       <Heading
         title="고객 목록"
-        tag="CLIENT DIRECTORY"
         add="고객 추가"
         onAdd={() => edit({ kind: "customer" })}
       />
@@ -195,7 +185,6 @@ function Records({
         <>
           <Heading
             title="전체 일정"
-            tag="WORKSPACE CALENDAR"
             add="일정 추가"
             onAdd={add}
           />
@@ -353,10 +342,6 @@ function Detail({
         <>
           <div className="page-heading customer-heading">
             <div>
-              <p className="eyebrow">
-                <span className="dot" />
-                CLIENT PROFILE
-              </p>
               <h1>{customer.name}</h1>
               {customer.email && (
                 <a className="profile-email" href={`mailto:${customer.email}`}>
@@ -443,11 +428,7 @@ export default function Workspace({ route }: { route: string }) {
   };
   const id = route.startsWith("customer/") ? route.slice(9) : null;
   return (
-    <main className={id || route === "events" ? "workspace" : "workspace customer-list"}>
-      <div className="crumb">
-        <UsersRound size={15} /> 워크스페이스 <ChevronRight size={14} />
-        {route === "events" ? "일정" : "고객"}
-      </div>
+    <main className="workspace">
       {notice && (
         <p className="notice" role="status">
           <Check size={15} />
