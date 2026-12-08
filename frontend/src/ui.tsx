@@ -15,7 +15,7 @@ export function Brand() {
         <b />
         <b />
       </i>
-      Folio<span>.</span>
+      Meetly<span>.</span>
     </span>
   );
 }
