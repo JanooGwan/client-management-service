@@ -54,7 +54,7 @@ jobs:
           docker run --detach --name meetly-ci --network host --env DATABASE_URL --env PORT meetly:ci
           trap 'docker rm -f meetly-ci' EXIT
           curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$PORT/health"
-          curl --fail --silent --show-error "http://127.0.0.1:$PORT/" | grep -q 'Folio'
+          curl --fail --silent --show-error "http://127.0.0.1:$PORT/" | grep -Fq '<title>Meetly · 고객 워크스페이스</title>'
       - name: Save verified image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker save meetly:ci -o "${RUNNER_TEMP}/meetly.tar"

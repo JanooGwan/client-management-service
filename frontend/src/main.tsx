@@ -73,7 +73,7 @@ function App() {
   return (
     <div className="shell">
       <header className="mast">
-        <a href="#customers" aria-label="Folio 홈">
+        <a href="#customers" aria-label="Meetly 홈">
           <Brand />
         </a>
         <span className="mast-divider" />
