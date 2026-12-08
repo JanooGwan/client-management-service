@@ -1,0 +1,110 @@
+.customer-toolbar {
+  flex-wrap: wrap;
+}
+.customer-toolbar > button {
+  min-height: 42px;
+}
+.contact-import {
+  display: grid;
+  gap: 16px;
+}
+.contact-import > p,
+.customer-settings-form p {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.contact-import > button {
+  justify-self: start;
+}
+.import-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0 4px;
+  max-height: 36dvh;
+  overflow: auto;
+}
+.import-choices li {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding: 7px 0 12px;
+}
+.import-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  overflow-wrap: anywhere;
+}
+.import-name input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--forest);
+}
+.import-phone {
+  margin-left: 27px;
+}
+.customer-settings-form select,
+.import-choices select {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fffefa;
+}
+.customer-settings-form select:focus-visible,
+.import-choices select:focus-visible {
+  outline: 3px solid #b85830;
+  outline-offset: 2px;
+}
+.customer-settings .section-head {
+  flex-wrap: wrap;
+}
+.customer-settings section + section {
+  margin-top: 36px;
+}
+.contract-row,
+.consent-details > div,
+.settings-empty {
+  border-top: 1px solid var(--line);
+  padding: 14px 4px;
+}
+.contract-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+}
+.contract-row strong,
+.consent-details dd {
+  overflow-wrap: anywhere;
+}
+.contract-status,
+.settings-empty,
+.consent-details dt,
+.import-phone {
+  color: var(--muted);
+  font-size: 14px;
+}
+.consent-details {
+  margin: 0;
+}
+.consent-details > div {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 14px;
+}
+.consent-details dd {
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .customer-toolbar > .search {
+    flex: 1 1 180px;
+  }
+}

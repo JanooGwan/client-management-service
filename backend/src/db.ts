@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import pg from 'pg';
 
 export function connect(connectionString = process.env.DATABASE_URL, options?: string) {
@@ -9,16 +9,22 @@ export function connect(connectionString = process.env.DATABASE_URL, options?: s
 }
 
 export async function migrate(pool: pg.Pool) {
-  const sql = await readFile(new URL('../migrations/001-initial.sql', import.meta.url), 'utf8');
+  const directory = new URL('../migrations/', import.meta.url);
+  const migrations = (await readdir(directory))
+    .filter(name => /^\d+-[\w-]+\.sql$/.test(name))
+    .map(name => ({ name, version: Number(name.split('-')[0]) }))
+    .sort((a, b) => a.version - b.version);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(194835061)');
     await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (version integer PRIMARY KEY)');
-    const applied = await client.query('SELECT 1 FROM schema_migrations WHERE version = 1');
-    if (!applied.rowCount) {
-      await client.query(sql);
-      await client.query('INSERT INTO schema_migrations VALUES (1)');
+    const applied = await client.query<{version: number}>('SELECT version FROM schema_migrations');
+    const versions = new Set(applied.rows.map(row => row.version));
+    for (const { name, version } of migrations) {
+      if (versions.has(version)) continue;
+      await client.query(await readFile(new URL(name, directory), 'utf8'));
+      await client.query('INSERT INTO schema_migrations VALUES ($1)', [version]);
     }
     await client.query('COMMIT');
   } catch (error) {

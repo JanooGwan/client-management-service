@@ -1,0 +1,302 @@
+import { useState } from "react";
+import { api, current, dateTime, LIMIT, paged, useRead } from "./data";
+import { Modal, Pages, Status, useAction } from "./ui";
+import MonthlyMessages from "./MonthlyMessages";
+import "./messaging.css";
+
+type Purpose = "notice" | "promotion";
+interface Batch {
+  id: string;
+  source: "manual" | "monthly";
+  createdAt: string;
+  purpose: Purpose;
+  product: string | null;
+  targetCount: number;
+  accepted: number;
+  failed: number;
+  uncertain: number;
+  skipped: number;
+}
+
+interface Sender {
+  ready: boolean;
+  number: string | null;
+  promotionReady: boolean;
+  brand: string | null;
+  optOutNumber: string | null;
+}
+
+function Counts({ batch }: { batch: Batch }) {
+  return (
+    <span>
+      대상 {batch.targetCount} · 접수 {batch.accepted} · 실패 {batch.failed} ·
+      확인 필요 {batch.uncertain} · 제외 {batch.skipped}
+    </span>
+  );
+}
+
+async function pendingKey(payload: object) {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify([current()?.email, payload]),
+  );
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return (
+    "meetly-sms-pending-" +
+    Array.from(hash, (n) => n.toString(16).padStart(2, "0")).join("")
+  );
+}
+
+function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
+  const [purpose, setPurpose] = useState<Purpose>("notice");
+  const [product, setProduct] = useState("");
+  const [body, setBody] = useState("");
+  const [count, setCount] = useState<number | null>(null);
+  const [last, setLast] = useState<Batch | null>(null);
+  const action = useAction();
+  const audience = {
+    purpose,
+    ...(product.trim() ? { product: product.trim() } : {}),
+  };
+  const canSend =
+    sender.ready &&
+    (purpose !== "promotion" || sender.promotionReady !== false);
+  const preview = () =>
+    action.run(async () => {
+      const result = await api<{ count: number }>(
+        "/api/messaging/preview",
+        "POST",
+        audience,
+      );
+      setCount(result.count);
+    });
+  const send = () =>
+    action.run(async () => {
+      const payload = { ...audience, body: body.trim() };
+      const key = await pendingKey(payload);
+      const requestId = sessionStorage.getItem(key) ?? crypto.randomUUID();
+      sessionStorage.setItem(key, requestId);
+      const result = await api<Batch>("/api/messaging/send", "POST", {
+        ...payload,
+        requestId,
+      });
+      sessionStorage.removeItem(key);
+      setLast(result);
+      setCount(null);
+      setBody("");
+      onSent();
+    });
+  return (
+    <section className="message-panel">
+      <h2>단체 문자 작성</h2>
+      <p>발신번호 · {sender.number || "미등록"}</p>
+      {!sender.ready && (
+        <p className="message-feedback">
+          발신번호와 문자 발송 서비스 연결을 완료하면 전송할 수 있어요. 수신
+          대상은 지금 확인할 수 있어요.
+        </p>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void preview();
+        }}
+      >
+        <label>
+          문자 목적
+          <select
+            disabled={action.busy}
+            value={purpose}
+            onChange={(e) => setPurpose(e.target.value as Purpose)}
+          >
+            <option value="notice">계약 안내</option>
+            <option value="promotion">광고·사은품 안내</option>
+          </select>
+        </label>
+        <label>
+          계약 상품 (선택)
+          <input
+            disabled={action.busy}
+            value={product}
+            maxLength={160}
+            placeholder="비워 두면 모든 계약 상품"
+            onChange={(e) => setProduct(e.target.value)}
+          />
+        </label>
+        <p>
+          {purpose === "notice"
+            ? "유지 중인 계약이 있는 고객에게 필요한 계약 안내를 보냅니다."
+            : "유지 중인 계약이 있고 광고 수신에 동의한 고객이 대상입니다."}
+        </p>
+        <label>
+          문자 내용
+          <textarea
+            disabled={action.busy}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            maxLength={1000}
+            rows={5}
+            required
+          />
+        </label>
+        {purpose === "promotion" && sender.promotionReady === false && (
+          <p>광고 문자를 보내려면 발신자 광고 발송 설정을 완료해야 합니다.</p>
+        )}
+        <button className="primary" disabled={action.busy || !body.trim()}>
+          발송 대상 확인
+        </button>
+      </form>
+      {action.error && count === null && <p role="alert">{action.error}</p>}
+      {last && (
+        <p role="status" className="message-feedback">
+          <Counts batch={last} />
+        </p>
+      )}
+      {count !== null && (
+        <Modal
+          title="발송 전 확인"
+          close={() => {
+            if (!action.busy) setCount(null);
+          }}
+        >
+          <div className="message-confirm">
+            <strong>
+              {product.trim() || "전체 상품"} · 예상 수신 번호 {count}개
+            </strong>
+            <p>
+              {purpose === "promotion" ? "광고·사은품 안내" : "계약 안내"} ·{" "}
+              {sender.number || "발신번호 미등록"}
+            </p>
+            <blockquote>
+              {purpose === "promotion" && sender.promotionReady
+                ? [
+                    "(광고) " + sender.brand,
+                    "문의 " + sender.number,
+                    body.trim(),
+                    "무료수신거부 " + sender.optOutNumber,
+                  ].join("\n")
+                : body.trim()}
+            </blockquote>
+            <p>발송 시점의 계약 상태와 수신 조건을 다시 확인합니다.</p>
+            {purpose === "promotion" && (
+              <p>광고 문자 발송 가능 시간은 한국 시각 08:00~20:59입니다.</p>
+            )}
+            {action.error && <p role="alert">{action.error}</p>}
+            <div className="row-actions">
+              <button onClick={() => setCount(null)} disabled={action.busy}>
+                돌아가기
+              </button>
+              <button
+                className="primary"
+                onClick={() => void send()}
+                disabled={!canSend || !count || action.busy}
+              >
+                {action.busy ? "처리 중…" : "지금 발송"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+function History({ version }: { version: number }) {
+  const [retry, setRetry] = useState(0);
+  const [page, setPage] = useState(0);
+  const { data, error } = useRead<Batch[]>(
+    paged("/api/messaging/history", page),
+    retry + version,
+  );
+  return (
+    <section className="message-panel">
+      <h2>발송 결과</h2>
+      {!data ? (
+        <Status error={error} retry={() => setRetry((n) => n + 1)} />
+      ) : data.length === 0 ? (
+        <p>아직 발송 기록이 없습니다.</p>
+      ) : (
+        <>
+          <p>접수 건수는 문자 제공자가 요청을 받은 건수입니다.</p>
+          <ul className="message-history">
+            {data.slice(0, LIMIT).map((batch) => (
+              <li key={batch.id}>
+                <strong>
+                  {dateTime(batch.createdAt)} ·{" "}
+                  {batch.source === "monthly" ? "월간" : "직접"} 발송
+                </strong>
+                <span>
+                  {batch.product || "전체 상품"} ·{" "}
+                  {batch.purpose === "notice"
+                    ? "계약 안내"
+                    : "광고·사은품 안내"}
+                </span>
+                <Counts batch={batch} />
+                {batch.uncertain > 0 && (
+                  <small>제공자 기록 대조용 발송 ID · {batch.id}</small>
+                )}
+              </li>
+            ))}
+          </ul>
+          <Pages page={page} more={data.length > LIMIT} change={setPage} />
+        </>
+      )}
+    </section>
+  );
+}
+
+export default function Messaging({
+  initialMonthly,
+}: {
+  initialMonthly: boolean;
+}) {
+  const [tab, setTab] = useState<"direct" | "monthly" | "history">(
+    initialMonthly ? "monthly" : "direct",
+  );
+  const [version, setVersion] = useState(0);
+  const [senderAttempt, setSenderAttempt] = useState(0);
+  const refresh = () => setVersion((v) => v + 1);
+  const { data: sender, error } = useRead<Sender>(
+    "/api/messaging/sender",
+    senderAttempt,
+  );
+  return (
+    <main className="workspace messaging">
+      <div className="page-heading">
+        <h1>고객 문자</h1>
+      </div>
+      <div className="tabs" aria-label="문자 메뉴">
+        <button
+          aria-pressed={tab === "direct"}
+          onClick={() => setTab("direct")}
+        >
+          직접 발송
+        </button>
+        <button
+          aria-pressed={tab === "monthly"}
+          onClick={() => setTab("monthly")}
+        >
+          월간 발송
+        </button>
+        <button
+          aria-pressed={tab === "history"}
+          onClick={() => setTab("history")}
+        >
+          발송 결과
+        </button>
+      </div>
+      {tab === "history" ? (
+        <History version={version} />
+      ) : !sender ? (
+        <Status error={error} retry={() => setSenderAttempt((n) => n + 1)} />
+      ) : tab === "direct" ? (
+        <Compose sender={sender} onSent={refresh} />
+      ) : (
+        <MonthlyMessages
+          sender={sender}
+          senderReady={sender.ready}
+          onDispatch={refresh}
+        />
+      )}
+    </main>
+  );
+}

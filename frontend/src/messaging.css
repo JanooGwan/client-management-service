@@ -1,0 +1,72 @@
+.message-panel {
+  max-width: 42rem;
+  margin-top: 1.5rem;
+  display: grid;
+  gap: 1rem;
+}
+.message-panel form {
+  display: grid;
+  gap: 1rem;
+}
+.message-panel select {
+  padding: 0.7rem;
+  font: inherit;
+  border: 1px solid var(--field-edge);
+  background: white;
+  border-radius: 0.4rem;
+}
+.message-panel form > button {
+  justify-self: start;
+}
+.message-panel p,
+.message-confirm p {
+  line-height: 1.55;
+}
+.message-feedback {
+  padding: 0.8rem 1rem;
+  border-left: 3px solid var(--forest);
+  background: #ebeee6;
+}
+.message-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.message-history li {
+  border-top: 1px solid var(--line);
+  padding: 1rem 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.message-confirm {
+  display: grid;
+  gap: 1rem;
+}
+.message-confirm blockquote {
+  margin: 0;
+  border-left: 2px solid var(--line);
+  padding-left: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow: auto;
+}
+.message-attention {
+  background: var(--forest);
+  color: white;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  padding: 0.1rem 0.4rem;
+}
+@media (max-width: 420px) {
+  .mast:has(nav) {
+    gap: 4px;
+  }
+  .mast nav a {
+    padding: 7px;
+    gap: 3px;
+  }
+  .mast nav svg {
+    display: none;
+  }
+}

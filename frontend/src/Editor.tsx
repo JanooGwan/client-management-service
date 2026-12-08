@@ -178,7 +178,7 @@ export default function Editor({ edit, close, done }: Props) {
                 <p>
                   연결된 상담 메모 {preview.data.notes}개, 할 일{" "}
                   {preview.data.tasks}개, 일정 {preview.data.events}개도 함께
-                  삭제됩니다.
+                  삭제됩니다. 이 고객의 계약과 문자 수신 동의 기록도 삭제됩니다.
                 </p>
               ) : (
                 <Status

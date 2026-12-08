@@ -4,9 +4,12 @@ import type pg from 'pg';
 import { ZodError } from 'zod';
 import { authenticate, authRoutes } from './auth.ts';
 import { customerRoutes } from './customers.ts';
+import { customerMessagingRoutes } from './customerMessaging.ts';
+import { DispatchError, dispatchRoutes, type SmsTransport } from './dispatch.ts';
+import { MonthlyError, monthlyRoutes } from './monthly.ts';
 import { recordRoutes } from './records.ts';
 
-export async function buildApp(pool: pg.Pool) {
+export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, monthlyClock?: () => Date) {
   const app = Fastify({ logger: false, bodyLimit: 65536 });
   await app.register(rateLimit, { global: false });
   app.decorateRequest('accountId', '');
@@ -14,6 +17,9 @@ export async function buildApp(pool: pg.Pool) {
     reply.header('Cache-Control', 'no-store');
   });
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, _req, reply) => {
+    if (error instanceof DispatchError || error instanceof MonthlyError) {
+      return reply.code(error.statusCode).send({ error: error.message });
+    }
     if (error instanceof ZodError) {
       return reply.code(400).send({ error: '입력값을 확인하세요.', fields: error.issues.map(i => i.path.join('.')) });
     }
@@ -34,6 +40,9 @@ export async function buildApp(pool: pg.Pool) {
     api.addHook('preHandler', authenticate(pool));
     customerRoutes(api, pool);
     recordRoutes(api, pool);
+    customerMessagingRoutes(api, pool);
+    dispatchRoutes(api, pool, transport);
+    monthlyRoutes(api, pool, transport, monthlyClock);
   }, { prefix: '/api' });
   return app;
 }

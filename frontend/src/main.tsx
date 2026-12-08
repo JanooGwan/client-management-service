@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarDays, LogOut, UsersRound } from "lucide-react";
+import { CalendarDays, LogOut, MessageSquare, UsersRound } from "lucide-react";
 import Auth from "./Auth";
+import Messaging from "./Messaging";
 import Workspace from "./Workspace";
 import { api, current, session, useRead } from "./data";
 import { Brand, useAction } from "./ui";
@@ -21,6 +22,38 @@ function Connection() {
         </>
       )}
     </span>
+  );
+}
+function MessageLink({ active }: { active: boolean }) {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const update = () => setVersion((v) => v + 1);
+    const timer = window.setInterval(update, 60_000);
+    window.addEventListener("focus", update);
+    window.addEventListener("meetly-monthly-updated", update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", update);
+      window.removeEventListener("meetly-monthly-updated", update);
+    };
+  }, []);
+  const { data } = useRead<unknown[]>("/api/monthly-attention", version);
+  const count = data?.length || 0;
+  return (
+    <a
+      href={count ? "#monthly" : "#messages"}
+      aria-current={active ? "page" : undefined}
+    >
+      <MessageSquare /> 문자
+      {count > 0 && (
+        <b
+          className="message-attention"
+          aria-label={`확인할 월간 발송 ${count}건`}
+        >
+          {count}
+        </b>
+      )}
+    </a>
   );
 }
 function App() {
@@ -50,7 +83,13 @@ function App() {
             <nav>
               <a
                 href="#customers"
-                aria-current={route !== "events" ? "page" : undefined}
+                aria-current={
+                  route !== "events" &&
+                  route !== "messages" &&
+                  route !== "monthly"
+                    ? "page"
+                    : undefined
+                }
               >
                 <UsersRound />
                 고객
@@ -62,6 +101,10 @@ function App() {
                 <CalendarDays />
                 일정
               </a>
+              <MessageLink
+                key={user.token}
+                active={route === "messages" || route === "monthly"}
+              />
             </nav>
             <div className="account">
               <span>{user.email}</span>
@@ -85,7 +128,14 @@ function App() {
       </header>
       {action.error && <p role="alert">{action.error}</p>}
       {user ? (
-        <Workspace key={user.token} route={route} />
+        route === "messages" || route === "monthly" ? (
+          <Messaging
+            key={user.token + route}
+            initialMonthly={route === "monthly"}
+          />
+        ) : (
+          <Workspace key={user.token} route={route} />
+        )
       ) : (
         <main>
           <Auth />

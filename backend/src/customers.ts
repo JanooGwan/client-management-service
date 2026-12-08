@@ -19,6 +19,13 @@ export function found<T>(rows: T[]): T {
   return rows[0];
 }
 
+// The placeholder is an internal SQL parameter, never input from a request.
+export function matchesStoredPhone(parameter: '$4' | '$6') {
+  return `(regexp_replace(phone, '[[:space:]().-]', '', 'g') IS NOT DISTINCT FROM
+           regexp_replace(${parameter}, '[[:space:]().-]', '', 'g')
+           OR normalize_kr_mobile(phone) = normalize_kr_mobile(${parameter}))`;
+}
+
 export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.get('/customers', async req => {
     const { q, limit, offset } = search.parse(req.query);
@@ -52,7 +59,14 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
     const { customerId } = customerParams.parse(req.params);
     const { name, phone, email } = customer.parse(req.body);
     return found((await pool.query(`
-      UPDATE customers SET name = $3, phone = $4, email = $5 WHERE account_id = $1 AND id = $2
+      UPDATE customers SET name = $3, phone = $4, email = $5,
+        (marketing_consent, marketing_consent_method, marketing_consent_confirmed_at) = (
+          SELECT CASE WHEN same_phone THEN marketing_consent ELSE 'unknown' END,
+                 CASE WHEN same_phone THEN marketing_consent_method END,
+                 CASE WHEN same_phone THEN marketing_consent_confirmed_at END
+          FROM (SELECT ${matchesStoredPhone('$4')} AS same_phone) AS comparison
+        )
+      WHERE account_id = $1 AND id = $2
       RETURNING id, name, phone, email`, [req.accountId, customerId, name, phone, email])).rows);
   });
   app.get(path + '/deletion-preview', async req => {

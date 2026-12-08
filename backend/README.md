@@ -67,3 +67,29 @@ Content-Type: application/json
 
 - 고객 삭제는 DB 외래 키로 상담·할 일·일정을 함께 정리한다. 계정 삭제 요청은 운영자가 본인 확인 뒤 계정 UUID를 검증하고 accounts의 해당 행을 트랜잭션 안에서 삭제한다. 연결된 세션과 고객 데이터는 함께 삭제된다.
 - 백업 복구 리허설은 개발 DB에서 `pg_dump -Fc`로 백업한 뒤 별도의 빈 DB에 `pg_restore --exit-on-error`로 복원한다. 테이블별 행과 계정 경계, 일정 시각을 대조한다. 운영 복구 절차에는 복구 시점 이후의 삭제 요청 재반영과 기존 세션 폐기를 포함한다.
+
+## 고객 계약과 단체 문자
+
+서버 시작 전에 `npm run migrate`를 실행한다. 마이그레이션은 기존 고객의 광고 수신 상태를 미확인으로 초기화한다. 지원 환경에서는 고객 목록의 **연락처 가져오기**에서 OS 주소록을 열어 선택한 번호를 확인한다. 웹 연락처 선택은 지원 브라우저(예: Android Chrome)의 최상위 HTTPS 페이지에서 사용자가 직접 눌렀을 때 동작한다. 그 밖의 환경은 직접 입력을 제공한다. [Chrome Contact Picker 안내](https://developer.chrome.com/docs/capabilities/web-apis/contact-picker)
+
+| 보호된 API 경로 (`/api` 하위) | 동작 |
+| --- | --- |
+| `POST /customers/import` | 선택한 연락처 최대 200건. 한국 휴대전화 번호를 정규화한 뒤 추가·제외 건수를 반환한다. |
+| `GET /customers/:customerId/messaging` | 고객의 상품별 계약 목록과 광고 수신 상태·확인 시각·확인 방법 조회 |
+| `POST /customers/:customerId/contracts`, `PATCH /customers/:customerId/contracts/:contractId` | 상품 계약 등록, 해지 또는 재개 |
+| `PUT /customers/:customerId/consent` | 광고 수신 동의·거부와 확인 방법 기록. 화면에서 확인한 번호를 `expectedPhone`으로 전달하면 그 사이 번호가 변경된 경우 409를 반환한다. |
+| `GET /messaging/sender`, `POST /messaging/preview` | 발신번호 연결 상태, 수신 조건에 맞는 서로 다른 번호의 수 |
+| `POST /messaging/send`, `GET /messaging/history` | 직접 발송과 발송 결과. 클라이언트는 같은 발송을 재시도할 때 같은 `requestId`를 사용한다. |
+| `GET, POST /monthly-schedules`, `DELETE /monthly-schedules/:id` | 월간 일정 조회·생성·중단 |
+| `PUT /monthly-schedules/:id/:month/approval`, `POST /monthly-schedules/:id/:month/send` | 해당 한국 시간 월(`YYYY-MM`)의 문안 승인, 승인된 회차 직접 발송 |
+| `GET /monthly-attention` | 이번 달과 지난달의 보류·확인 필요 알림 |
+| `POST /monthly-schedules/:id/:month/dismiss` | 지난달 미처리 알림 확인. 지난 회차의 발송은 실행하지 않는다. |
+
+### 실발송 연결
+
+기본 상태에서는 제공자 자격 증명과 계정별 발신번호가 등록되어야 실제 발송할 수 있다. 발송 대상 미리보기와 문안 준비는 연결 전에 가능하다.
+
+1. 운영자가 SOLAPI에서 한국 문자 발송 자격과 상담사 휴대전화 발신번호의 소유권·사전 등록을 확인한다. 광고·사은품 발송을 사용하려면 SOLAPI 계정의 무료 수신거부 서비스 가입과 차단 목록 적용도 확인한다. 요금·번호 등록 서류와 제공 조건은 사용 계정에서 확인한다. [발신번호 등록](https://solapi.com/guides/senderid) · [수신거부 관리](https://solapi.com/guides/blocklist) · [광고 문자 안내](https://solapi.com/guides/sms-ad-guide)
+2. API 키와 시크릿은 서버 환경 변수 `SOLAPI_API_KEY`, `SOLAPI_API_SECRET`으로 주입한다. 운영자는 DB의 `messaging_senders`에 검증된 상담사 `account_id`와 발신번호 `number`를 연결한다. 광고 발송을 활성화하는 계정에만 표시할 발신자명 `brand`와 가입을 확인한 `opt_out_number`를 설정한다. 화면에서 임의의 번호로 발신할 수 없도록 운영자 등록 방식으로 시작한다.
+3. **문자 → 직접 발송**에서 연결 상태와 대상을 확인한다. 광고성 문자는 등록 정보로 광고 표시와 무료 수신거부 문구를 보완하고 한국 시간 08:00~20:59에 발송한다. 계약 대상 중에서도 수신 동의가 필요하며 같은 번호에 거부 기록이 있으면 광고 대상에서 제외한다.
+4. **발송 결과**의 ‘접수’는 제공자가 요청을 접수한 건수다. 네트워크 중단 등으로 결과가 불명확하면 ‘확인 필요’로 표시한다. 중복 발송 방지를 위해 자동 재전송하지 않으므로 SOLAPI의 발송 기록과 대조한다. 회신은 등록한 상담사 휴대전화에서 확인한다.
