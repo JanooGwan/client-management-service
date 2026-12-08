@@ -180,6 +180,13 @@ function Records({
     ? "/api/customers/" + customer.id + "/" + kind
     : "/api/events?" + params;
   const { data, error } = useRead<RecordItem[]>(paged(path, page), version);
+  const hasPeriod = Boolean(from || to);
+  const firstEmptyCalendar = !customer && page === 0 && !hasPeriod && data?.length === 0;
+  function resetPeriod() {
+    setFrom("");
+    setTo("");
+    setPage(0);
+  }
   const Icon = icons[kind];
   const add = () => edit({ kind, customer });
   return (
@@ -192,41 +199,35 @@ function Records({
             add="일정 추가"
             onAdd={add}
           />
-          <div className="toolbar dates">
-            <label>
-              시작 날짜
-              <input
-                type="date"
-                max={to || undefined}
-                value={from}
-                onChange={(e) => {
-                  setFrom(e.target.value);
-                  setPage(0);
-                }}
-              />
-            </label>
-            <label>
-              종료 날짜
-              <input
-                type="date"
-                min={from || undefined}
-                value={to}
-                onChange={(e) => {
-                  setTo(e.target.value);
-                  setPage(0);
-                }}
-              />
-            </label>
-            <button
-              onClick={() => {
-                setFrom("");
-                setTo("");
-                setPage(0);
-              }}
-            >
-              전체 기간
-            </button>
-          </div>
+          {!firstEmptyCalendar && (
+            <div className="toolbar dates">
+              <label>
+                시작 날짜
+                <input
+                  type="date"
+                  max={to || undefined}
+                  value={from}
+                  onChange={(e) => {
+                    setFrom(e.target.value);
+                    setPage(0);
+                  }}
+                />
+              </label>
+              <label>
+                종료 날짜
+                <input
+                  type="date"
+                  min={from || undefined}
+                  value={to}
+                  onChange={(e) => {
+                    setTo(e.target.value);
+                    setPage(0);
+                  }}
+                />
+              </label>
+              <button onClick={resetPeriod}>전체 기간</button>
+            </div>
+          )}
         </>
       ) : (
         <div className="section-head">
@@ -240,6 +241,16 @@ function Records({
       {action.error && <p role="alert">{action.error}</p>}
       {!data ? (
         <Status error={error} retry={refresh} />
+      ) : firstEmptyCalendar ? (
+        <Empty>
+          등록된 일정이 없습니다.
+          <button onClick={add}>첫 일정 추가</button>
+        </Empty>
+      ) : !customer && !data.length && hasPeriod && page === 0 ? (
+        <Empty>
+          선택한 기간에 일정이 없습니다.
+          <button onClick={resetPeriod}>기간 초기화</button>
+        </Empty>
       ) : !data.length ? (
         <Empty>
           {page
