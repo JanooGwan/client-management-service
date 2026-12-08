@@ -108,3 +108,48 @@
     flex: 1 1 180px;
   }
 }
+
+.page-heading.customer-heading {
+  align-items: start;
+}
+.customer-heading > div {
+  min-width: 0;
+}
+.profile-email {
+  display: inline-block;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.profile-actions,
+.call-customer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.profile-actions {
+  margin-top: 16px;
+}
+.call-customer {
+  padding: 10px 16px;
+  border-radius: 24px;
+  color: white;
+  background: var(--forest);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.call-customer span {
+  font-variant-numeric: tabular-nums;
+}
+.profile-more summary {
+  cursor: pointer;
+  padding: 12px 4px;
+  font-weight: 600;
+}
+.profile-more > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

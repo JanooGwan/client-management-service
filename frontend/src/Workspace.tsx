@@ -10,6 +10,7 @@ import {
   ListTodo,
   NotebookText,
   Pencil,
+  Phone,
   Plus,
   Trash2,
   UsersRound,
@@ -339,35 +340,44 @@ function Detail({
         <Status error={error} retry={common.refresh} />
       ) : (
         <>
-          <div className="page-heading">
+          <div className="page-heading customer-heading">
             <div>
               <p className="eyebrow">
                 <span className="dot" />
                 CLIENT PROFILE
               </p>
               <h1>{customer.name}</h1>
-              <p className="contact">
-                {[customer.phone, customer.email].filter(Boolean).join(" · ") ||
-                  "등록된 연락처 없음"}
-              </p>
+              {customer.email && (
+                <a className="profile-email" href={`mailto:${customer.email}`}>
+                  {customer.email}
+                </a>
+              )}
+              {!customer.phone && !customer.email && <p className="contact">등록된 연락처 없음</p>}
+              <div className="profile-actions">
+                {customer.phone && (
+                  <a className="call-customer" href={`tel:${customer.phone}`}>
+                    <Phone size={16} /> 전화하기 <span>{customer.phone}</span>
+                  </a>
+                )}
+                <button onClick={() => {
+                  setKind("notes");
+                  common.edit({ kind: "notes", customer });
+                }}>
+                  <NotebookText size={16} /> 상담 메모 추가
+                </button>
+              </div>
             </div>
-            <div className="row-actions">
-              <button
-                onClick={() => common.edit({ kind: "customer", customer })}
-              >
-                <Pencil size={15} />
-                정보 수정
-              </button>
-              <button
-                aria-label="고객 삭제"
-                className="icon"
-                onClick={() =>
-                  common.edit({ kind: "customer", customer, remove: true })
-                }
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
+            <details className="profile-more">
+              <summary>더보기</summary>
+              <div>
+                <button onClick={() => common.edit({ kind: "customer", customer })}>
+                  <Pencil size={15} /> 정보 수정
+                </button>
+                <button onClick={() => common.edit({ kind: "customer", customer, remove: true })}>
+                  <Trash2 size={15} /> 고객 삭제
+                </button>
+              </div>
+            </details>
           </div>
           <div className="tabs">
             {(["tasks", "notes", "events"] as Kind[]).map((k) => {
