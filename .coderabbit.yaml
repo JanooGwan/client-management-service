@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: ko-KR
+reviews:
+  auto_review:
+    # 기능이 준비되면 PR에서 @coderabbitai review 로 한 번 요청한다.
+    enabled: false
+    auto_incremental_review: false
