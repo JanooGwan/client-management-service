@@ -422,7 +422,7 @@ export default function Workspace({ route }: { route: string }) {
   };
   const id = route.startsWith("customer/") ? route.slice(9) : null;
   return (
-    <main className="workspace">
+    <main className={id || route === "events" ? "workspace" : "workspace customer-list"}>
       <div className="crumb">
         <UsersRound size={15} /> 워크스페이스 <ChevronRight size={14} />
         {route === "events" ? "일정" : "고객"}

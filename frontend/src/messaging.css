@@ -58,15 +58,3 @@
   font-size: 0.75rem;
   padding: 0.1rem 0.4rem;
 }
-@media (max-width: 420px) {
-  .mast:has(nav) {
-    gap: 4px;
-  }
-  .mast nav a {
-    padding: 7px;
-    gap: 3px;
-  }
-  .mast nav svg {
-    display: none;
-  }
-}

@@ -173,6 +173,7 @@ h2 {
   margin-left: auto;
 }
 .mast nav a {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -859,6 +860,18 @@ dialog::backdrop {
   .auth-inner form {
     margin-top: 22px;
   }
+  .customer-list .crumb,
+  .customer-list .eyebrow {
+    display: none;
+  }
+  .customer-list .page-heading {
+    padding: 0 0 12px;
+    gap: 8px;
+  }
+  .customer-list .page-heading h1 {
+    margin: 0;
+    font-size: 32px;
+  }
   .workspace {
     padding-top: 16px;
   }
@@ -917,6 +930,25 @@ dialog::backdrop {
   }
   footer {
     padding: 14px 0;
+  }
+}
+@media (max-width: 420px) {
+  .mast:has(nav) {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mast:has(nav) .brand-icon,
+  .mast nav svg {
+    display: none;
+  }
+  .mast nav a {
+    min-height: 44px;
+    padding: 6px 8px;
+    gap: 3px;
+  }
+  .account button {
+    min-height: 44px;
+    padding: 8px;
   }
 }
 @media (max-width: 380px) {
