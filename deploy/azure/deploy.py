@@ -113,6 +113,9 @@ def install(container, env_files):
     for flag, paths in [("--env-file", env_files or recorded_env.split(",")), ("-f", files)]:
         for name in filter(None, paths):
             path = (workdir / name).resolve(strict=True)
+            # A container updated by this service also lists our temporary image override.
+            if flag == "-f" and path == DIRECTORY / "image.yaml":
+                continue
             compose.extend([flag, str(path)])
 
     if (output(*compose, "ps", "-q", "app") != output("docker", "inspect", "-f", "{{.Id}}", container)
