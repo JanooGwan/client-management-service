@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import type { HTTPMethods } from 'fastify';
+import { buildApp } from '../src/app.ts';
+import { connect, migrate } from '../src/db.ts';
+
+test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t => {
+  const url = process.env.TEST_DATABASE_URL;
+  assert.ok(url, '테스트용 PostgreSQL의 TEST_DATABASE_URL이 필요합니다.');
+  const schema = 'crm_test_' + randomUUID().replaceAll('-', '');
+  const admin = connect(url);
+  await admin.query('CREATE SCHEMA ' + schema);
+  const pool = connect(url, '-c search_path=' + schema);
+  const app = await buildApp(pool);
+  t.after(async () => {
+    await app.close();
+    await pool.end();
+    try {
+      await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
+    } finally {
+      await admin.end();
+    }
+  });
+
+  async function request(method: HTTPMethods, url: string, expected: number, token?: string, payload?: object) {
+    const result = await app.inject({
+      method, url, headers: token ? { authorization: 'Bearer ' + token } : {}, payload
+    });
+    assert.equal(result.statusCode, expected, method + ' ' + url + ' ' + result.body);
+    return result.body ? result.json() : undefined;
+  }
+  async function account(email: string): Promise<string> {
+    const credentials = { email, password: 'synthetic-test-password' };
+    await request('POST', '/auth/register', 201, undefined, credentials);
+    return (await request('POST', '/auth/login', 200, undefined, credentials)).token;
+  }
+
+  // Upgrade a populated database created by the previous single-migration runner.
+  await pool.query(await readFile(new URL('../migrations/001-initial.sql', import.meta.url), 'utf8'));
+  await pool.query('CREATE TABLE schema_migrations (version integer PRIMARY KEY)');
+  await pool.query('INSERT INTO schema_migrations VALUES (1)');
+  const owner = await account('contract-owner@example.invalid');
+  const other = await account('contract-other@example.invalid');
+  const base = '/api/customers';
+  const existing = await request('POST', base, 201, owner, { name: '가상 기존', phone: '+82 10-0000-0000' });
+  await Promise.all([migrate(pool), migrate(pool)]);
+  const path = base + '/' + existing.id;
+  const unknown = { status: 'unknown', method: null, confirmed_at: null };
+
+  await t.test('기존 고객의 초기값과 동의·철회·미확인 기록', async () => {
+    assert.deepEqual(await request('GET', path + '/messaging', 200, owner), { contracts: [], consent: unknown });
+    const consentPath = path + '/consent';
+    const consent = { status: 'consented', method: '가상 신청서' };
+    await request('PUT', consentPath, 400, owner, { status: 'consented', method: '   ' });
+    await request('PUT', consentPath, 400, owner, { ...consent, confirmed_at: '2000-01-01' });
+    await request('PUT', consentPath, 400, owner, { status: 'opted_out' });
+    const saved = await request('PUT', consentPath, 200, owner, consent);
+    assert.equal(saved.status, consent.status);
+    assert.equal(saved.method, consent.method);
+    assert.ok(Number.isFinite(Date.parse(saved.confirmed_at)));
+    assert.deepEqual(await request('PUT', consentPath, 200, owner, consent), saved);
+    assert.deepEqual((await request('GET', path + '/messaging', 200, owner)).consent, saved);
+    const optOut = await request('PUT', consentPath, 200, owner, { status: 'opted_out', method: '가상 철회 확인' });
+    assert.equal(optOut.status, 'opted_out');
+    assert.deepEqual(await request('PUT', consentPath, 200, owner, { status: 'unknown' }), unknown);
+  });
+
+  await t.test('번호 변경에 따른 동의 초기화 및 이전 번호에서 열린 화면의 저장 차단', async () => {
+    const name = '가상 번호 변경';
+    const customer = await request('POST', base, 201, owner, { name });
+    const detail = base + '/' + customer.id;
+    const consentPath = detail + '/consent';
+    const consent = { status: 'consented', method: '가상 확인' };
+    const mobile = '010-0000-0091';
+    const formatted = '+82 10 0000 0091';
+    const changePhone = (phone: string | null) => request('PUT', detail, 200, owner, { name, phone });
+    const currentConsent = async () => (await request('GET', detail + '/messaging', 200, owner)).consent;
+
+    await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: null });
+    await changePhone(mobile);
+    assert.deepEqual(await currentConsent(), unknown);
+    await request('PUT', consentPath, 409, owner, { ...consent, expectedPhone: null });
+    const saved = await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: mobile });
+    await changePhone(formatted);
+    assert.deepEqual(await currentConsent(), saved);
+    assert.deepEqual(await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: mobile }), saved);
+
+    const stale = app.inject({
+      method: 'PUT', url: consentPath, headers: { authorization: 'Bearer ' + owner },
+      payload: { ...consent, expectedPhone: formatted }
+    });
+    const [staleResponse] = await Promise.all([stale, changePhone('010-0000-0092')]);
+    assert.ok([200, 409].includes(staleResponse.statusCode));
+    assert.deepEqual(await currentConsent(), unknown);
+    await request('PUT', consentPath, 409, owner, { ...consent, expectedPhone: mobile });
+    await request('PUT', consentPath, 404, other, { ...consent, expectedPhone: mobile });
+
+    await changePhone('02-000-0091');
+    await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: '020000091' });
+    await changePhone(mobile);
+    assert.deepEqual(await currentConsent(), unknown);
+    await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: mobile });
+    await changePhone(null);
+    assert.deepEqual(await currentConsent(), unknown);
+  });
+
+  await t.test('여러 계약의 상태 및 계정·고객 소유권 확인', async () => {
+    const contracts = path + '/contracts';
+    const first = await request('POST', contracts, 201, owner, { product: ' 가상 상품 A ' });
+    const second = await request('POST', contracts, 201, owner, { product: '가상 상품 B' });
+    assert.equal(first.product, '가상 상품 A');
+    assert.equal(first.status, 'active');
+    const cancelled = await request('PATCH', contracts + '/' + first.id, 200, owner, { status: 'cancelled' });
+    assert.deepEqual(cancelled, { ...first, status: 'cancelled' });
+    const state = await request('GET', path + '/messaging', 200, owner);
+    assert.deepEqual(state.contracts, [cancelled, second]);
+
+    const foreign = await request('POST', base, 201, other, { name: '가상 별도 고객' });
+    await request('GET', path + '/messaging', 401);
+    await request('GET', path + '/messaging', 404, other);
+    await request('PUT', path + '/consent', 404, other, { status: 'opted_out', method: '가상 확인' });
+    await request('POST', contracts, 404, other, { product: '가상 상품 C' });
+    await request('PATCH', contracts + '/' + first.id, 404, other, { status: 'active' });
+    await request('PATCH', base + '/' + foreign.id + '/contracts/' + first.id, 404, other, { status: 'active' });
+    await request('PATCH', contracts + '/' + first.id, 400, owner, { status: 'unknown' });
+    await request('POST', contracts, 400, owner, { product: '   ' });
+    assert.deepEqual(await request('GET', path + '/messaging', 200, owner), state);
+  });
+
+  await t.test('번호 정규화, 중복 제외, 기존 고객 보존, 계정별 가져오기', async () => {
+    const importPath = base + '/import';
+    const selected = { contacts: [
+      { name: '가상 동명이인', phone: '010-0000-0000' },
+      { name: '가상 선택', phone: '(010) 0000.0001' },
+      { name: '가상 반복', phone: '0082 10 0000 0001' },
+      { name: '가상 유선', phone: '02-000-0000' }
+    ] };
+    await request('POST', importPath, 401, undefined, selected);
+    assert.deepEqual(await request('POST', importPath, 200, owner, selected), { added: 1, skipped: 3 });
+    assert.deepEqual(await request('POST', importPath, 200, owner, selected), { added: 0, skipped: 4 });
+    assert.deepEqual(await request('POST', importPath, 200, other, selected), { added: 2, skipped: 2 });
+    assert.deepEqual(await request('GET', path, 200, owner), existing);
+    const imported = await request('GET', base + '?q=01000000001', 200, owner);
+    assert.equal(imported.length, 1);
+    assert.equal(imported[0].name, '가상 선택');
+    assert.equal(imported[0].phone, '01000000001');
+    assert.deepEqual((await request('GET', base + '/' + imported[0].id + '/messaging', 200, owner)).consent, unknown);
+
+    const batch = { contacts: [{ name: '가상 동시', phone: '+82 (0)10 0000 0002' }] };
+    const results = await Promise.all([
+      request('POST', importPath, 200, owner, batch),
+      request('POST', importPath, 200, owner, batch)
+    ]);
+    assert.deepEqual(results.sort((a, b) => a.added - b.added), [{ added: 0, skipped: 1 }, { added: 1, skipped: 0 }]);
+    const invalid = { contacts: [{ name: '가상 검증', phone: '01000000003' }, { name: '', phone: '01000000004' }] };
+    await request('POST', importPath, 400, owner, invalid);
+    assert.deepEqual(await request('GET', base + '?q=01000000003', 200, owner), []);
+    await request('POST', importPath, 400, owner, { ...batch, account_id: randomUUID() });
+  });
+
+  await t.test('긴 한글 이름이 있는 연락처 200개 가져오기', async () => {
+    const contacts = Array.from({ length: 200 }, (_, i) => ({
+      name: '가'.repeat(110), phone: '0100001' + String(i).padStart(4, '0')
+    }));
+    assert.ok(Buffer.byteLength(JSON.stringify({ contacts })) > 65536);
+    assert.deepEqual(await request('POST', base + '/import', 200, owner, { contacts }), { added: 200, skipped: 0 });
+  });
+
+  await request('DELETE', path, 204, owner);
+  assert.equal((await pool.query('SELECT id FROM customer_contracts WHERE customer_id=$1', [existing.id])).rowCount, 0);
+});

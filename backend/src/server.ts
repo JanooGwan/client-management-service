@@ -2,6 +2,7 @@ import { access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import { buildApp } from './app.ts';
+import { startMonthlyWorker } from './monthly.ts';
 import { connect } from './db.ts';
 
 const pool = connect();
@@ -11,7 +12,11 @@ if (process.env.SERVE_WEB === 'true') {
   await access(new URL('index.html', webRoot));
   await app.register(fastifyStatic, { root: fileURLToPath(webRoot) });
 }
-app.addHook('onClose', async () => pool.end());
+const worker = startMonthlyWorker(pool);
+app.addHook('onClose', async () => {
+  await worker.stop();
+  await pool.end();
+});
 process.once('SIGTERM', () => app.close());
 process.once('SIGINT', () => app.close());
 await app.listen({ host: process.env.HOST ?? '127.0.0.1', port: Number(process.env.PORT ?? 3000) });

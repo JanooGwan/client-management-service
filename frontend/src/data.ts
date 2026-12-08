@@ -36,6 +36,15 @@ export function session(value: Session | null) {
   else sessionStorage.removeItem(key);
   window.dispatchEvent(new Event("folio-session"));
 }
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export async function api<T>(
   path: string,
   method = "GET",
@@ -60,7 +69,10 @@ export async function api<T>(
     )
       session(null);
     const problem = await res.json().catch(() => ({}));
-    throw new Error(problem.error || "요청에 실패했습니다. 다시 시도하세요.");
+    throw new ApiError(
+      res.status,
+      problem.error || "요청에 실패했습니다. 다시 시도하세요.",
+    );
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }

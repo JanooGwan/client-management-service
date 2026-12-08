@@ -1,0 +1,283 @@
+import { useState } from "react";
+import { Pencil, Plus } from "lucide-react";
+import { api, ApiError, dateTime, useRead, type Customer } from "./data";
+import { Modal, Status, useAction } from "./ui";
+
+const consentLabels = {
+  unknown: "미확인",
+  consented: "수신 동의",
+  opted_out: "수신 거부",
+};
+type ConsentStatus = keyof typeof consentLabels;
+type Consent = {
+  status: ConsentStatus;
+  method: string | null;
+  confirmed_at: string | null;
+};
+type Contract = { id: string; product: string; status: "active" | "cancelled" };
+type CustomerSettings = { consent: Consent; contracts: Contract[] };
+type Editor =
+  | { kind: "consent"; phone: string | null }
+  | { kind: "product" }
+  | { kind: "status"; contract: Contract };
+
+function SettingsEditor({
+  editor,
+  consent,
+  base,
+  close,
+  done,
+  phoneChanged,
+}: {
+  editor: Editor;
+  consent: Consent;
+  base: string;
+  close: () => void;
+  done: () => void;
+  phoneChanged: () => void;
+}) {
+  const action = useAction();
+  const [status, setStatus] = useState(consent.status);
+  const [method, setMethod] = useState(consent.method ?? "");
+  const [product, setProduct] = useState("");
+  const title =
+    editor.kind === "consent"
+      ? "광고성 문자 수신 동의 기록"
+      : editor.kind === "product"
+        ? "계약 추가"
+        : editor.contract.status === "active"
+          ? "계약 해지"
+          : "계약 재개";
+  return (
+    <Modal
+      title={title}
+      close={() => {
+        if (!action.busy) close();
+      }}
+    >
+      <form
+        className="customer-settings-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void action.run(async () => {
+            if (editor.kind === "product") {
+              await api(base + "/contracts", "POST", {
+                product: product.trim(),
+              });
+            } else if (editor.kind === "consent") {
+              try {
+                await api(base + "/consent", "PUT", {
+                  status,
+                  method: status === "unknown" ? null : method.trim(),
+                  expectedPhone: editor.phone,
+                });
+              } catch (error) {
+                if (error instanceof ApiError && error.status === 409) {
+                  phoneChanged();
+                  return;
+                }
+                throw error;
+              }
+            } else {
+              await api(base + "/contracts/" + editor.contract.id, "PATCH", {
+                status:
+                  editor.contract.status === "active" ? "cancelled" : "active",
+              });
+            }
+            done();
+          });
+        }}
+      >
+        {editor.kind === "consent" ? (
+          <>
+            <p>
+              확인 대상 전화번호 ·{" "}
+              <strong>{editor.phone || "등록된 전화번호 없음"}</strong>
+            </p>
+            <label>
+              광고성 문자 수신 상태
+              <select
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value as ConsentStatus);
+                  setMethod("");
+                }}
+              >
+                {Object.entries(consentLabels).map(([value, text]) => (
+                  <option key={value} value={value}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {status !== "unknown" && (
+              <label>
+                확인 방법
+                <input
+                  value={method}
+                  onChange={(e) => setMethod(e.target.value)}
+                  placeholder="예: 서면 신청서"
+                  maxLength={120}
+                  required
+                />
+              </label>
+            )}
+            <p className="muted">
+              {status === "unknown"
+                ? "미확인으로 저장하면 확인 방법과 일시가 지워집니다."
+                : "수신 상태 또는 확인 방법을 변경하면 저장 시각이 확인 일시로 기록됩니다."}
+            </p>
+          </>
+        ) : editor.kind === "product" ? (
+          <label>
+            계약 상품명
+            <input
+              value={product}
+              onChange={(e) => setProduct(e.target.value)}
+              maxLength={160}
+              required
+              autoFocus
+            />
+          </label>
+        ) : (
+          <p>
+            <strong>{editor.contract.product}</strong> 계약을{" "}
+            {editor.contract.status === "active" ? "해지" : "재개"}할까요?
+          </p>
+        )}
+        {action.error && <p role="alert">{action.error}</p>}
+        <div className="actions">
+          <button type="button" disabled={action.busy} onClick={close}>
+            취소
+          </button>
+          <button
+            className="primary"
+            disabled={
+              action.busy ||
+              (editor.kind === "product" && !product.trim()) ||
+              (editor.kind === "consent" &&
+                status !== "unknown" &&
+                !method.trim())
+            }
+          >
+            {action.busy
+              ? "저장 중…"
+              : editor.kind === "status"
+                ? title
+                : "저장"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export default function CustomerMessaging({
+  customer,
+  notify,
+  refreshCustomer,
+}: {
+  customer: Customer;
+  notify: (message: string) => void;
+  refreshCustomer: () => void;
+}) {
+  const [version, setVersion] = useState(0);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const base = "/api/customers/" + encodeURIComponent(customer.id);
+  const { data, error } = useRead<CustomerSettings>(
+    base + "/messaging",
+    version,
+  );
+  if (!data)
+    return <Status error={error} retry={() => setVersion((v) => v + 1)} />;
+  return (
+    <div className="customer-settings">
+      <section aria-labelledby="contract-heading">
+        <div className="section-head">
+          <h2 id="contract-heading">계약 상품</h2>
+          <button onClick={() => setEditor({ kind: "product" })}>
+            <Plus size={16} />
+            계약 추가
+          </button>
+        </div>
+        {data.contracts.length ? (
+          data.contracts.map((contract) => (
+            <div className="contract-row" key={contract.id}>
+              <strong>{contract.product}</strong>
+              <span className="contract-status">
+                {contract.status === "active" ? "계약 중" : "해지됨"}
+              </span>
+              <button
+                aria-label={
+                  contract.product +
+                  (contract.status === "active" ? " 계약 해지" : " 계약 재개")
+                }
+                onClick={() => setEditor({ kind: "status", contract })}
+              >
+                {contract.status === "active" ? "계약 해지" : "계약 재개"}
+              </button>
+            </div>
+          ))
+        ) : (
+          <p className="settings-empty">등록한 계약이 없습니다.</p>
+        )}
+      </section>
+      <section aria-labelledby="consent-heading">
+        <div className="section-head">
+          <h2 id="consent-heading">광고성 문자 수신 동의</h2>
+          <button
+            onClick={() => {
+              notify("");
+              setEditor({ kind: "consent", phone: customer.phone });
+            }}
+          >
+            <Pencil size={15} />
+            동의 기록
+          </button>
+        </div>
+        <dl className="consent-details">
+          <div>
+            <dt>수신 상태</dt>
+            <dd>{consentLabels[data.consent.status]}</dd>
+          </div>
+          <div>
+            <dt>확인 방법</dt>
+            <dd>{data.consent.method || "기록 없음"}</dd>
+          </div>
+          <div>
+            <dt>확인 일시</dt>
+            <dd>
+              {data.consent.confirmed_at
+                ? dateTime(data.consent.confirmed_at)
+                : "기록 없음"}
+            </dd>
+          </div>
+        </dl>
+      </section>
+      {editor && (
+        <SettingsEditor
+          editor={editor}
+          consent={data.consent}
+          base={base}
+          close={() => setEditor(null)}
+          phoneChanged={() => {
+            setEditor(null);
+            notify(
+              "전화번호가 변경되어 수신 상태를 저장하지 않았습니다. 현재 전화번호를 확인한 뒤 동의를 다시 기록하세요.",
+            );
+            refreshCustomer();
+          }}
+          done={() => {
+            notify(
+              editor.kind === "consent"
+                ? "수신 상태를 저장했습니다."
+                : "계약을 저장했습니다.",
+            );
+            setEditor(null);
+            setVersion((v) => v + 1);
+          }}
+        />
+      )}
+    </div>
+  );
+}

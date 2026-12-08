@@ -1,0 +1,108 @@
+.monthly-messages .section-head {
+  flex-wrap: wrap;
+}
+.monthly-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding: 20px 0;
+}
+.monthly-details {
+  min-width: 0;
+  flex: 1 1 260px;
+  overflow-wrap: anywhere;
+}
+.monthly-row h3,
+.monthly-row h4 {
+  margin: 7px 0 4px;
+  font-size: 19px;
+}
+.monthly-when,
+.monthly-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.monthly-state {
+  margin-top: 10px;
+  font-weight: 600;
+}
+.monthly-state.attention {
+  color: #8b431f;
+}
+.monthly-controls {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.monthly-controls p {
+  flex-basis: 100%;
+}
+.monthly-help {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.monthly-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.monthly-form select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: #fffefa;
+  border-radius: 7px;
+  padding: 11px 12px;
+  font: inherit;
+  color: var(--ink);
+}
+.monthly-form select:focus-visible {
+  outline: 3px solid #b85830;
+  outline-offset: 3px;
+}
+.monthly-form label + .monthly-help,
+.monthly-pair + .monthly-help {
+  margin-top: -10px;
+}
+.monthly-summary {
+  margin: 0;
+  border-block: 1px solid var(--line);
+  padding: 8px 0;
+}
+.monthly-summary > div {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 8px;
+  margin: 7px 0;
+}
+.monthly-summary dt {
+  color: var(--muted);
+}
+.monthly-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.monthly-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+  line-height: 1.6;
+}
+.monthly-archive {
+  margin: 16px 0;
+  border-inline-start: 3px solid #b85830;
+  padding-inline-start: 16px;
+}
+.monthly-archive > h3 {
+  margin: 0 0 10px;
+}
+.monthly-archive .monthly-row {
+  padding: 12px 0;
+}

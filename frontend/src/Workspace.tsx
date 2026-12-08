@@ -4,6 +4,8 @@ import {
   ArrowUpRight,
   CalendarDays,
   Check,
+  ContactRound,
+  FileText,
   ChevronRight,
   ListTodo,
   NotebookText,
@@ -25,6 +27,10 @@ import {
 } from "./data";
 import Editor, { type Edit } from "./Editor";
 import { Empty, Pages, SearchBox, Status, useAction } from "./ui";
+
+import ContactImport from "./ContactImport";
+import CustomerMessaging from "./CustomerMessaging";
+import "./customer.css";
 
 type Common = { version: number; refresh: () => void; edit: (v: Edit) => void };
 const icons = { tasks: ListTodo, notes: NotebookText, events: CalendarDays };
@@ -63,12 +69,15 @@ function Customers({
   search,
   page,
   setPage,
+  imported,
 }: Common & {
+  imported: (notice: string) => void;
   q: string;
   search: (q: string) => void;
   page: number;
   setPage: (p: number) => void;
 }) {
+  const [importing, setImporting] = useState(false);
   const { data, error } = useRead<Customer[]>(
     paged("/api/customers?q=" + encodeURIComponent(q), page),
     version,
@@ -81,9 +90,26 @@ function Customers({
         add="고객 추가"
         onAdd={() => edit({ kind: "customer" })}
       />
-      <div className="toolbar">
+      <div className="toolbar customer-toolbar">
         <SearchBox value={q} change={search} />
+        <button onClick={() => setImporting(true)}>
+          <ContactRound size={16} />
+          연락처 가져오기
+        </button>
       </div>
+      {importing && (
+        <ContactImport
+          close={() => setImporting(false)}
+          manual={() => {
+            setImporting(false);
+            edit({ kind: "customer" });
+          }}
+          done={(message) => {
+            setImporting(false);
+            imported(message);
+          }}
+        />
+      )}
       <div className="directory">
         <div className="table-head">
           <span>고객 이름</span>
@@ -293,12 +319,16 @@ function Records({
     </>
   );
 }
-function Detail({ id, ...common }: Common & { id: string }) {
+function Detail({
+  id,
+  notify,
+  ...common
+}: Common & { id: string; notify: (message: string) => void }) {
   const { data: customer, error } = useRead<Customer>(
     "/api/customers/" + encodeURIComponent(id),
     common.version,
   );
-  const [kind, setKind] = useState<Kind>("tasks");
+  const [kind, setKind] = useState<Kind | "messaging">("tasks");
   return (
     <>
       <a className="back" href="#customers">
@@ -353,8 +383,23 @@ function Detail({ id, ...common }: Common & { id: string }) {
                 </button>
               );
             })}
+            <button
+              aria-pressed={kind === "messaging"}
+              onClick={() => setKind("messaging")}
+            >
+              <FileText size={17} />
+              계약·수신 동의
+            </button>
           </div>
-          <Records key={kind} kind={kind} customer={customer} {...common} />
+          {kind === "messaging" ? (
+            <CustomerMessaging
+              customer={customer}
+              refreshCustomer={common.refresh}
+              notify={notify}
+            />
+          ) : (
+            <Records key={kind} kind={kind} customer={customer} {...common} />
+          )}
         </>
       )}
     </>
@@ -392,7 +437,7 @@ export default function Workspace({ route }: { route: string }) {
         </p>
       )}
       {id ? (
-        <Detail key={id} id={id} {...common} />
+        <Detail key={id} id={id} notify={setNotice} {...common} />
       ) : route === "events" ? (
         <Records {...common} kind="events" />
       ) : (
@@ -401,6 +446,12 @@ export default function Workspace({ route }: { route: string }) {
           q={q}
           page={page}
           setPage={setPage}
+          imported={(message) => {
+            setNotice(message);
+            setQ("");
+            setPage(0);
+            refresh();
+          }}
           search={(s) => {
             setQ(s);
             setPage(0);
