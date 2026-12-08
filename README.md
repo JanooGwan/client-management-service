@@ -16,6 +16,10 @@ npm run dev
 
 개발 서버는 5173번 포트에서 열리며 API와 인증 요청을 같은 컴퓨터의 3000번 포트로 전달한다. 회원가입 후 로그인하면 고객, 상담 메모, 할 일, 일정을 관리할 수 있다. 로그인 세션은 브라우저 탭의 세션 저장소에 보관하고, 고객 정보는 API로 조회한다. 빌드와 타입 검사는 `npm run build`, 빌드 결과의 로컬 확인은 `npm run preview`를 사용한다.
 
+## Azure VM에 자동 배포하기
+
+운영 VM에 배포 타이머를 한 번 설치하면 GitHub Actions가 검사하고 게시한 이미지를 받아 앱을 교체한다. [최초 설치와 복구 방법](deploy/azure/README.md)
+
 ## Render에 무료 데모 배포하기
 
 Render는 저장소 루트의 [Dockerfile](Dockerfile)로 웹을 빌드하고 Ubuntu 24.04 LTS에서 Node.js 24로 API와 웹을 실행한다. 로컬에서도 저장소 루트에서 `docker build -t meetly-crm .`로 같은 이미지를 만들 수 있다.
