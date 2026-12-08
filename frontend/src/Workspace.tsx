@@ -13,7 +13,6 @@ import {
   Phone,
   Plus,
   Trash2,
-  UsersRound,
 } from "lucide-react";
 import {
   api,
@@ -36,25 +35,17 @@ import "./customer.css";
 type Common = { version: number; refresh: () => void; edit: (v: Edit) => void };
 const icons = { tasks: ListTodo, notes: NotebookText, events: CalendarDays };
 function Heading({
-  tag,
   title,
   add,
   onAdd,
 }: {
-  tag: string;
   title: string;
   add: string;
   onAdd: () => void;
 }) {
   return (
     <div className="page-heading">
-      <div>
-        <p className="eyebrow">
-          <span className="dot" />
-          {tag}
-        </p>
-        <h1>{title}</h1>
-      </div>
+      <h1>{title}</h1>
       <button className="primary" onClick={onAdd}>
         <Plus size={17} />
         {add}
@@ -83,21 +74,71 @@ function Customers({
     paged("/api/customers?q=" + encodeURIComponent(q), page),
     version,
   );
+  const firstVisit = data?.length === 0 && !q && page === 0;
+  const addCustomer = () => edit({ kind: "customer" });
+  const importButton = (
+    <button onClick={() => setImporting(true)}>
+      <ContactRound size={16} /> 연락처 가져오기
+    </button>
+  );
   return (
     <>
-      <Heading
-        title="고객 목록"
-        tag="CLIENT DIRECTORY"
-        add="고객 추가"
-        onAdd={() => edit({ kind: "customer" })}
-      />
-      <div className="toolbar customer-toolbar">
-        <SearchBox value={q} change={search} />
-        <button onClick={() => setImporting(true)}>
-          <ContactRound size={16} />
-          연락처 가져오기
-        </button>
-      </div>
+      {firstVisit ? (
+        <>
+          <div className="page-heading"><h1>고객 목록</h1></div>
+          <section className="first-customers" aria-labelledby="first-customer-heading">
+            <ContactRound className="first-customer-icon" size={44} aria-hidden="true" />
+            <h2 id="first-customer-heading">첫 고객을 등록하세요</h2>
+            <div className="first-customer-actions">
+              <button className="primary" onClick={addCustomer}>
+                <Plus size={17} /> 첫 고객 추가
+              </button>
+              {importButton}
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          <Heading title="고객 목록" add="고객 추가" onAdd={addCustomer} />
+          <div className="toolbar customer-toolbar">
+            <SearchBox value={q} change={search} />
+            {importButton}
+          </div>
+          <div className="directory">
+            {Boolean(data?.length) && (
+              <div className="table-head">
+                <span>고객 이름</span>
+                <span>전화번호</span>
+                <span>이메일</span>
+              </div>
+            )}
+            {!data ? (
+              <Status error={error} retry={refresh} />
+            ) : data.length ? (
+              data.slice(0, LIMIT).map((c, i) => (
+                <a className="customer-row" key={c.id} href={"#customer/" + c.id}>
+                  <strong>
+                    <span className={"avatar color" + (i % 4)}>
+                      {Array.from(c.name)[0]}
+                    </span>
+                    {c.name}
+                  </strong>
+                  <span>{c.phone || "—"}</span>
+                  <span>{c.email || "—"}</span>
+                  <ChevronRight size={17} />
+                </a>
+              ))
+            ) : (
+              <Empty>
+                {q ? "검색 결과가 없습니다." : "이 페이지에 고객이 없습니다."}
+                <button onClick={() => q ? search("") : setPage(0)}>
+                  {q ? "검색어 지우기" : "처음으로"}
+                </button>
+              </Empty>
+            )}
+          </div>
+        </>
+      )}
       {importing && (
         <ContactImport
           close={() => setImporting(false)}
@@ -111,45 +152,6 @@ function Customers({
           }}
         />
       )}
-      <div className="directory">
-        <div className="table-head">
-          <span>고객 이름</span>
-          <span>전화번호</span>
-          <span>이메일</span>
-        </div>
-        {!data ? (
-          <Status error={error} retry={refresh} />
-        ) : data.length ? (
-          data.slice(0, LIMIT).map((c, i) => (
-            <a className="customer-row" key={c.id} href={"#customer/" + c.id}>
-              <strong>
-                <span className={"avatar color" + (i % 4)}>
-                  {Array.from(c.name)[0]}
-                </span>
-                {c.name}
-              </strong>
-              <span>{c.phone || "—"}</span>
-              <span>{c.email || "—"}</span>
-              <ChevronRight size={17} />
-            </a>
-          ))
-        ) : (
-          <Empty>
-            {q
-              ? "검색 결과가 없습니다."
-              : page
-                ? "이 페이지에 고객이 없습니다."
-                : "등록된 고객이 없습니다."}
-            <button
-              onClick={() =>
-                q ? search("") : page ? setPage(0) : edit({ kind: "customer" })
-              }
-            >
-              {q ? "검색어 지우기" : page ? "처음으로" : "첫 고객 추가"}
-            </button>
-          </Empty>
-        )}
-      </div>
       <Pages
         page={page}
         more={!!data && data.length > LIMIT}
@@ -195,7 +197,6 @@ function Records({
         <>
           <Heading
             title="전체 일정"
-            tag="WORKSPACE CALENDAR"
             add="일정 추가"
             onAdd={add}
           />
@@ -353,10 +354,6 @@ function Detail({
         <>
           <div className="page-heading customer-heading">
             <div>
-              <p className="eyebrow">
-                <span className="dot" />
-                CLIENT PROFILE
-              </p>
               <h1>{customer.name}</h1>
               {customer.email && (
                 <a className="profile-email" href={`mailto:${customer.email}`}>
@@ -443,11 +440,7 @@ export default function Workspace({ route }: { route: string }) {
   };
   const id = route.startsWith("customer/") ? route.slice(9) : null;
   return (
-    <main className={id || route === "events" ? "workspace" : "workspace customer-list"}>
-      <div className="crumb">
-        <UsersRound size={15} /> 워크스페이스 <ChevronRight size={14} />
-        {route === "events" ? "일정" : "고객"}
-      </div>
+    <main className="workspace">
       {notice && (
         <p className="notice" role="status">
           <Check size={15} />
