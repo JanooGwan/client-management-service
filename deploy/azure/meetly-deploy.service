@@ -1,0 +1,11 @@
+[Unit]
+Description=Update the Meetly app to a verified main image
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+StateDirectory=meetly-deploy
+UMask=0077
+ExecStart=/usr/bin/python3 /usr/local/lib/meetly-deploy/deploy.py deploy
