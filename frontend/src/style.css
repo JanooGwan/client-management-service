@@ -1,15 +1,10 @@
-@font-face {
-  font-family: Pretendard;
-  src: url("pretendard/dist/web/variable/woff2/PretendardVariable.woff2")
-    format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
+@import "@fontsource/gowun-dodum/400.css";
+
 :root {
-  font-family: Pretendard, "Apple SD Gothic Neo", sans-serif;
+  font-family: "Gowun Dodum", "Apple SD Gothic Neo", sans-serif;
   color: #1d211c;
   background: #f7f5ef;
-  font-synthesis: none;
+  font-synthesis: weight;
   --ink: #1d211c;
   --line: #d6d5ca;
   --accent: #d65a36;
