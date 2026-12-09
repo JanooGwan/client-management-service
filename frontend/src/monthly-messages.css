@@ -127,3 +127,16 @@
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+
+.monthly-audience details {
+  border-top: 1px solid var(--line);
+}
+.monthly-audience summary {
+  cursor: pointer;
+  padding-block: 12px;
+  font-weight: 600;
+}
+.monthly-audience ul {
+  max-height: 32dvh;
+  overflow-y: auto;
+}

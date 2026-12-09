@@ -33,7 +33,9 @@ type Schedule = {
   attention: boolean;
   hold_reason: string | null;
 };
+type AudienceCustomer = { id: string; name: string; reason: string | null };
 type MonthlyPreview = {
+  customers?: AudienceCustomer[];
   count: number;
   excluded: { id: string; name: string; reason: string }[] | null;
 };
@@ -189,6 +191,33 @@ function CreateSchedule({ close, done }: DialogProps) {
   );
 }
 
+function CurrentAudience({ customers, purpose, numberCount }: {
+  customers: AudienceCustomer[];
+  purpose: Purpose;
+  numberCount: number;
+}) {
+  const included = customers.filter(customer => customer.reason === null);
+  const excluded = customers.filter(customer => customer.reason !== null);
+  const inclusionReason = purpose === "promotion" ? "계약 유지 및 광고 수신 동의" : "계약 유지";
+  return (
+    <section className="monthly-audience monthly-exclusions" aria-label="이번 달 고객별 발송 대상">
+      {included.length > numberCount && <p className="monthly-help">같은 번호에는 한 번만 발송합니다.</p>}
+      {[{ label: "포함", rows: included }, { label: "제외", rows: excluded }].map(({ label, rows }) => (
+        <details key={label}>
+          <summary>{label} {rows.length}명</summary>
+          {rows.length === 0 ? <p className="monthly-help">{label}된 고객이 없습니다.</p> : (
+            <ul>
+              {rows.map(({ id, name, reason }) => (
+                <li key={id}><strong>{name}</strong><span>{reason ?? inclusionReason}</span></li>
+              ))}
+            </ul>
+          )}
+        </details>
+      ))}
+    </section>
+  );
+}
+
 function ScheduleAction({
   choice,
   close,
@@ -214,7 +243,7 @@ function ScheduleAction({
     if (!showPreview) return;
     let active = true;
     setPreview(undefined);
-    api<MonthlyPreview>(`${schedulesPath}/${s.id}/${s.month}/preview`)
+    api<MonthlyPreview>(`${schedulesPath}/${s.id}/${s.month}/preview${kind === "send" ? "?customers=true" : ""}`)
       .then((result) => {
         if (active) setPreview(result);
       })
@@ -224,7 +253,7 @@ function ScheduleAction({
     return () => {
       active = false;
     };
-  }, [showPreview, s.id, s.month, attempt]);
+  }, [showPreview, kind, s.id, s.month, attempt]);
   const formattedBody =
     s.purpose === "promotion" && sender?.promotionReady
       ? [
@@ -315,6 +344,9 @@ function ScheduleAction({
               (preview && "count" in preview ? (
                 <div aria-live="polite">
                   <p>이번 달 예상 수신 번호 <strong>{preview.count}개</strong></p>
+                  {kind === "send" && preview.customers && (
+                    <CurrentAudience customers={preview.customers} purpose={s.purpose} numberCount={preview.count} />
+                  )}
                   {preview.excluded === null ? (
                     <p className="monthly-help">비교할 지난달 발송 명단이 없습니다.</p>
                   ) : preview.excluded.length === 0 ? (
