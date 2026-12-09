@@ -27,3 +27,15 @@ jobs:
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Generate Xcode project
+        working-directory: mobile/ios
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+      - name: Build for iPhone Simulator
+        working-directory: mobile/ios
+        run: xcodebuild -project Meetly.xcodeproj -scheme Meetly -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
