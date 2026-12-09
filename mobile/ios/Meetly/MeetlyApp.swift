@@ -87,7 +87,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, CNContact
         guard trusted(web.url) else { return }
         web.callAsyncJavaScript("window.meetlyContactResult?.(id, records)",
                                 arguments: ["id": id, "records": records as Any? ?? NSNull()],
-                                in: nil, contentWorld: .page) { _ in }
+                                in: nil, in: .page, completionHandler: nil)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
