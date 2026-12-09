@@ -6,7 +6,6 @@ import {
   Check,
   ContactRound,
   FileText,
-  ChevronRight,
   ListTodo,
   NotebookText,
   Pencil,
@@ -28,6 +27,7 @@ import {
 import Editor, { type Edit } from "./Editor";
 import { Empty, Pages, SearchBox, Status, useAction } from "./ui";
 
+import DirectoryAgenda from "./DirectoryAgenda";
 import ContactImport from "./ContactImport";
 import CustomerMessaging from "./CustomerMessaging";
 import "./customer.css";
@@ -76,69 +76,54 @@ function Customers({
   );
   const firstVisit = data?.length === 0 && !q && page === 0;
   const addCustomer = () => edit({ kind: "customer" });
-  const importButton = (
-    <button onClick={() => setImporting(true)}>
-      <ContactRound size={16} /> 연락처 가져오기
-    </button>
-  );
+  const showAddInHeader = !data || data.length > 2;
   return (
     <>
-      {firstVisit ? (
-        <>
-          <div className="page-heading"><h1>고객 목록</h1></div>
-          <section className="first-customers" aria-labelledby="first-customer-heading">
-            <ContactRound className="first-customer-icon" size={44} aria-hidden="true" />
-            <h2 id="first-customer-heading">첫 고객을 등록하세요</h2>
-            <div className="first-customer-actions">
-              <button className="primary" onClick={addCustomer}>
-                <Plus size={17} /> 첫 고객 추가
-              </button>
-              {importButton}
-            </div>
-          </section>
-        </>
-      ) : (
-        <>
-          <Heading title="고객 목록" add="고객 추가" onAdd={addCustomer} />
-          <div className="toolbar customer-toolbar">
-            <SearchBox value={q} change={search} />
-            {importButton}
+      <div className="directory-layout">
+        <section className="customer-book" aria-labelledby="customer-title">
+          <div className="book-heading">
+            <h1 id="customer-title">고객 수첩</h1>
+            {!firstVisit && <div className="book-tools">
+              <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>
+              {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}
+            </div>}
           </div>
-          <div className="directory">
-            {Boolean(data?.length) && (
-              <div className="table-head">
-                <span>고객 이름</span>
-                <span>전화번호</span>
-                <span>이메일</span>
+          {!firstVisit && <SearchBox value={q} change={search} />}
+          {!data ? <Status error={error} retry={refresh} /> : (
+            <>
+              {!data.length && !firstVisit && (
+                <Empty>
+                  {q ? "검색 결과가 없습니다." : "이 페이지에 고객이 없습니다."}
+                  <button onClick={() => q ? search("") : setPage(0)}>
+                    {q ? "검색어 지우기" : "처음으로"}
+                  </button>
+                </Empty>
+              )}
+              <div className="contact-cards">
+                {data.slice(0, LIMIT).map(c => (
+                  <a className="contact-card" key={c.id} href={"#customer/" + c.id}>
+                    <strong>{c.name}</strong>
+                    <div className="card-contact">
+                      {c.phone && <span>{c.phone}</span>}
+                      {c.email && <span>{c.email}</span>}
+                      {!c.phone && !c.email && <span>연락처 미등록</span>}
+                    </div>
+                    <ArrowUpRight size={18} aria-hidden="true" />
+                  </a>
+                ))}
+                {!showAddInHeader && <button className={firstVisit ? "book-entry" : "contact-add"} onClick={addCustomer}>
+                  <Plus size={24} />{firstVisit ? "첫 고객 추가" : "고객 추가"}
+                </button>}
+                {firstVisit && <button className="book-entry import-entry" onClick={() => setImporting(true)}>
+                  <ContactRound size={24} />연락처 가져오기
+                </button>}
               </div>
-            )}
-            {!data ? (
-              <Status error={error} retry={refresh} />
-            ) : data.length ? (
-              data.slice(0, LIMIT).map((c, i) => (
-                <a className="customer-row" key={c.id} href={"#customer/" + c.id}>
-                  <strong>
-                    <span className={"avatar color" + (i % 4)}>
-                      {Array.from(c.name)[0]}
-                    </span>
-                    {c.name}
-                  </strong>
-                  <span>{c.phone || "—"}</span>
-                  <span>{c.email || "—"}</span>
-                  <ChevronRight size={17} />
-                </a>
-              ))
-            ) : (
-              <Empty>
-                {q ? "검색 결과가 없습니다." : "이 페이지에 고객이 없습니다."}
-                <button onClick={() => q ? search("") : setPage(0)}>
-                  {q ? "검색어 지우기" : "처음으로"}
-                </button>
-              </Empty>
-            )}
-          </div>
-        </>
-      )}
+              <Pages page={page} more={data.length > LIMIT} change={setPage} />
+            </>
+          )}
+        </section>
+        <DirectoryAgenda version={version} />
+      </div>
       {importing && (
         <ContactImport
           close={() => setImporting(false)}
@@ -152,11 +137,7 @@ function Customers({
           }}
         />
       )}
-      <Pages
-        page={page}
-        more={!!data && data.length > LIMIT}
-        change={setPage}
-      />
+
     </>
   );
 }
@@ -346,7 +327,7 @@ function Detail({
     <>
       <a className="back" href="#customers">
         <ArrowLeft size={16} />
-        고객 목록
+        고객 수첩
       </a>
       {!customer ? (
         <Status error={error} retry={common.refresh} />

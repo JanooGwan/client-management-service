@@ -167,25 +167,6 @@ h2 {
 .mast > a:hover {
   text-decoration: none;
 }
-.mast nav {
-  display: flex;
-  gap: 10px;
-  margin-left: auto;
-}
-.mast nav a {
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 15px;
-  border-radius: 22px;
-}
-.mast nav svg {
-  width: 16px;
-}
-.mast nav a[aria-current] {
-  background: #e5eadf;
-}
 .account {
   display: flex;
   align-items: center;
@@ -530,72 +511,7 @@ footer .brand-icon {
   border: 0;
   font-weight: 400;
 }
-.directory {
-  border-bottom: 1px solid var(--line);
-}
-.table-head,
-.customer-row {
-  display: grid;
-  grid-template-columns: 2fr 1.2fr 1.65fr 20px;
-  align-items: center;
-  gap: 15px;
-  padding: 14px 18px;
-}
-.table-head {
-  font-size: 12px;
-  background: #eaeae1;
-  color: #565c51;
-  border-block: 1px solid var(--line);
-}
-.customer-row {
-  min-height: 73px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-}
-.customer-row:hover {
-  background: #f0f0e6;
-  text-decoration: none;
-}
-.customer-row > span,
-.contact {
-  overflow-wrap: anywhere;
-}
-.customer-row strong {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 37px;
-  height: 37px;
-  border-radius: 10px;
-  font-weight: 650;
-}
-.color0 {
-  background: #dee7d5;
-}
-.color1 {
-  background: #f1deca;
-}
-.color2 {
-  background: #dce3e7;
-}
-.color3 {
-  background: #e8dce0;
-}
-.empty {
-  padding: 45px 15px;
-  text-align: center;
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  color: var(--muted);
-}
+.contact { overflow-wrap: anywhere; }
 .pager,
 .row-actions,
 .actions,
@@ -794,19 +710,11 @@ dialog::backdrop {
     font-size: 30px;
   }
   .mast-divider,
-  .mast:has(nav) .mast-label,
   .account span {
     display: none;
   }
   .account {
     margin: 0;
-  }
-  .mast nav {
-    gap: 0;
-  }
-  .mast nav a {
-    padding: 8px 10px;
-    font-size: 14px;
   }
   .auth-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -865,27 +773,6 @@ dialog::backdrop {
   .search {
     max-width: none;
   }
-  .table-head {
-    display: none;
-  }
-  .customer-row {
-    grid-template-columns: minmax(0, 1fr) 18px;
-    gap: 2px;
-    padding: 12px 4px;
-  }
-  .customer-row strong {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .customer-row > span {
-    grid-column: 1;
-    padding-left: 51px;
-    font-size: 13px;
-  }
-  .customer-row > svg {
-    grid-column: 2;
-    grid-row: 1/4;
-  }
   .record {
     gap: 4px;
   }
@@ -906,19 +793,6 @@ dialog::backdrop {
   }
 }
 @media (max-width: 420px) {
-  .mast:has(nav) {
-    gap: 4px;
-    flex-wrap: wrap;
-  }
-  .mast:has(nav) .brand-icon,
-  .mast nav svg {
-    display: none;
-  }
-  .mast nav a {
-    min-height: 44px;
-    padding: 6px 8px;
-    gap: 3px;
-  }
   .account button {
     min-height: 44px;
     padding: 8px;

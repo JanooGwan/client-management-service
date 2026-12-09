@@ -7,6 +7,7 @@ import Workspace from "./Workspace";
 import { api, current, session, useRead } from "./data";
 import { Brand, useAction } from "./ui";
 import "./style.css";
+import "./workbench.css";
 
 function Connection() {
   const [attempt, setAttempt] = useState(0);
@@ -71,7 +72,7 @@ function App() {
     };
   }, []);
   return (
-    <div className="shell">
+    <div className={user ? "shell signed-in" : "shell"}>
       <header className="mast">
         <a href="#customers" aria-label="Meetly 홈">
           <Brand />
@@ -79,54 +80,54 @@ function App() {
         <span className="mast-divider" />
         <span className="mast-label">고객 워크스페이스</span>
         {user && (
-          <>
-            <nav>
-              <a
-                href="#customers"
-                aria-current={
-                  route !== "events" &&
-                  route !== "messages" &&
-                  route !== "monthly"
-                    ? "page"
-                    : undefined
-                }
-              >
-                <UsersRound />
-                고객
-              </a>
-              <a
-                href="#events"
-                aria-current={route === "events" ? "page" : undefined}
-              >
-                <CalendarDays />
-                일정
-              </a>
-              <MessageLink
-                key={user.token}
-                active={route === "messages" || route === "monthly"}
-              />
-            </nav>
-            <div className="account">
-              <span>{user.email}</span>
-              <button
-                aria-label="로그아웃"
-                title="로그아웃"
-                disabled={action.busy}
-                onClick={() =>
-                  void action.run(async () => {
-                    await api("/auth/logout", "POST");
-                    session(null);
-                    location.hash = "customers";
-                  })
-                }
-              >
-                <LogOut size={17} />
-              </button>
-            </div>
-          </>
+          <div className="account">
+            <span>{user.email}</span>
+            <button
+              aria-label="로그아웃"
+              title="로그아웃"
+              disabled={action.busy}
+              onClick={() =>
+                void action.run(async () => {
+                  await api("/auth/logout", "POST");
+                  session(null);
+                  location.hash = "customers";
+                })
+              }
+            >
+              <LogOut size={17} />
+            </button>
+          </div>
         )}
       </header>
       {action.error && <p role="alert">{action.error}</p>}
+      {user && (
+        <nav className="workspace-nav" aria-label="주 메뉴">
+          <a
+            href="#customers"
+            aria-current={
+              route !== "events" &&
+              route !== "messages" &&
+              route !== "monthly"
+                ? "page"
+                : undefined
+            }
+          >
+            <UsersRound />
+            고객
+          </a>
+          <a
+            href="#events"
+            aria-current={route === "events" ? "page" : undefined}
+          >
+            <CalendarDays />
+            일정
+          </a>
+          <MessageLink
+            key={user.token}
+            active={route === "messages" || route === "monthly"}
+          />
+        </nav>
+      )}
       {user ? (
         route === "messages" || route === "monthly" ? (
           <Messaging
