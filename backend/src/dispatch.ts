@@ -101,7 +101,10 @@ const audienceCustomers = `
 const eligibleCustomers = `SELECT id, number FROM (${audienceCustomers}) audience WHERE reason IS NULL`;
 const eligibleNumbers = `SELECT DISTINCT number FROM (${eligibleCustomers}) eligible`;
 
-export async function monthlyPreview(db: Db, accountId: string, scheduleId: string, previousMonth: string, audience: Audience) {
+export async function monthlyPreview(db: Db, accountId: string, scheduleId: string, previousMonth: string, audience: Audience, includeCustomers: boolean) {
+  const customerColumn = includeCustomers ? `,
+      (SELECT COALESCE(json_agg(json_build_object('id', id, 'name', name, 'reason', reason)
+        ORDER BY name, id), '[]'::json) FROM current_audience) AS customers` : '';
   const { rows } = await db.query(`
     WITH current_audience AS (${audienceCustomers}), previous_attempts AS (
       SELECT a.recipient_ids FROM monthly_occurrences o
@@ -118,7 +121,7 @@ export async function monthlyPreview(db: Db, accountId: string, scheduleId: stri
     SELECT (SELECT count(DISTINCT number)::int FROM current_audience WHERE reason IS NULL) AS count,
       CASE WHEN (SELECT bool_and(recipient_ids IS NOT NULL) FROM previous_attempts)
         THEN COALESCE((SELECT json_agg(excluded ORDER BY name,id) FROM excluded),'[]'::json)
-      END AS excluded`, [...eligibleParams(accountId, audience), scheduleId, previousMonth]);
+      END AS excluded${customerColumn}`, [...eligibleParams(accountId, audience), scheduleId, previousMonth]);
   return rows[0];
 }
 

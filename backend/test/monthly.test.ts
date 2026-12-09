@@ -243,4 +243,48 @@ test('월간 문구 승인, 수동 발송과 자동 예약', async t => {
     await pool.query('UPDATE message_attempts SET recipient_ids=NULL WHERE campaign_id=$1', [december.batch_id]);
     assert.deepEqual(await request('GET', preview, 200, owner.token), { count: 1, excluded: null });
   });
+  await t.test('발송 직전 이번 달 고객별 포함·제외는 승인 뒤 변경과 첫 발송에도 현재 조건을 따른다', async () => {
+    time = '2030-02-01T11:00:00+09:00';
+    const advisor = await account('audience@example.invalid');
+    const token = advisor.token;
+    const schedule = await request('POST', base, 201, token, {
+      ...draft, product: '가상 보험', purpose: 'promotion', mode: 'reminder'
+    });
+    const occurrence = base + '/' + schedule.id + '/' + schedule.month;
+    const preview = occurrence + '/preview?customers=true';
+    async function add(name: string, phone: string, consent: boolean) {
+      const { id } = await request('POST', '/api/customers', 201, token, { name, phone });
+      const path = '/api/customers/' + id;
+      const contract = await request('POST', path + '/contracts', 201, token, { product: '가상 보험' });
+      if (consent) await request('PUT', path + '/consent', 200, token, { status: 'consented', method: '가상 확인' });
+      return { id, contract: path + '/contracts/' + contract.id };
+    }
+    const b = await add('B', '01000000012', true);
+    const c = await add('C', '01000000013', false);
+    await request('PUT', occurrence + '/approval', 200, token, copy);
+    await request('PATCH', b.contract, 200, token, { status: 'cancelled' });
+    const a = await add('A', '01000000011', true);
+
+    await request('GET', preview, 401);
+    await request('GET', preview, 404, other.token);
+    const current = await request('GET', preview, 200, token);
+    assert.equal(current.excluded, null); // First month, no prior dispatch.
+    assert.equal(current.count, 1);
+    assert.deepEqual(current.customers, [
+      { id: a.id, name: 'A', reason: null },
+      { id: b.id, name: 'B', reason: '해당 상품의 유지 중인 계약 없음' },
+      { id: c.id, name: 'C', reason: '광고 수신 동의 미확인' }
+    ]);
+
+    // Two eligible customers sharing a number receive a single message.
+    await add('D', '01000000011', true);
+    const shared = await request('GET', preview, 200, token);
+    assert.equal(shared.count, 1);
+    assert.deepEqual(shared.customers.filter((row: { reason: string | null }) => !row.reason)
+      .map((row: { name: string }) => row.name), ['A', 'D']);
+    await pool.query("INSERT INTO messaging_senders(account_id,number,brand,opt_out_number) VALUES ($1,'01000008001','가상','0805004233')", [advisor.id]);
+    sent.length = 0;
+    await request('POST', occurrence + '/send', 200, token, { expectedBody: copy.body });
+    assert.deepEqual(sent, ['01000000011']);
+  });
 });
