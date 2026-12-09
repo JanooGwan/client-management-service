@@ -1,6 +1,6 @@
 // Used only in the main Meetly document. Contact data stays in the current import dialog.
 (() => {
-  if (location.origin !== "https://meetly.r-e.kr" || window !== window.top || navigator.contacts?.select) return;
+  if (location.origin !== "https://meetly.r-e.kr" || window !== window.top || window.meetlyContactResult) return;
   let pending;
   const select = () => new Promise((resolve, reject) => {
     if (!navigator.userActivation?.isActive || pending) {
