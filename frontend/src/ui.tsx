@@ -10,12 +10,13 @@ import {
 export function Brand() {
   return (
     <span className="brand">
-      <i className="brand-icon" aria-hidden="true">
-        <b />
-        <b />
-        <b />
-      </i>
-      Meetly<span>.</span>
+      <svg className="brand-mark" viewBox="0 0 32 28" fill="none" aria-hidden="true">
+        <path d="M2 4.5c5.1-1 9.6.2 14 3.6v17c-4.4-3.4-8.9-4.6-14-3.6z" fill="currentColor" />
+        <path d="M16 8.1c4.4-3.4 8.9-4.6 14-3.6v17c-5.1-1-9.6.2-14 3.6z"
+          stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+        <path d="M22 4.7c1.2-.5 2.5-.8 3.8-1v8l-1.9-1-1.9 2z" fill="currentColor" />
+      </svg>
+      Meetly
     </span>
   );
 }

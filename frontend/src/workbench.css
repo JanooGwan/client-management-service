@@ -29,8 +29,7 @@ body:has(.signed-in) {
   border-radius: 30px;
   background: #e9d7b9;
 }
-.signed-in .mast .brand { font-size: 24px; letter-spacing: -1.6px; }
-.signed-in .brand-icon { transform: scale(.78) skewY(-17deg); margin-right: 4px; }
+.signed-in .mast .brand { font-size: 26px; }
 .signed-in .mast-divider { display: none; }
 .signed-in .account { margin-left: auto; }
 .signed-in .account button { background: var(--ink); color: white; min-height: 44px; width: 44px; }
