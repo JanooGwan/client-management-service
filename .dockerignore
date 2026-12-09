@@ -9,6 +9,8 @@
 !frontend/package*.json
 !frontend/src/
 !frontend/src/**
+!frontend/public/
+!frontend/public/Gowun-Dodum-LICENSE.txt
 !frontend/index.html
 !frontend/tsconfig.json
 !frontend/vite.config.ts
