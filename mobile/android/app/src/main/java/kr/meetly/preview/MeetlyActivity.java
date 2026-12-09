@@ -29,6 +29,7 @@ public class MeetlyActivity extends Activity {
     private WebView web;
     private String pickerScript;
     private String pending;
+    private JSONArray selected;
 
     private static boolean trusted(Uri uri) {
         return uri != null && "https".equals(uri.getScheme()) &&
@@ -94,6 +95,11 @@ public class MeetlyActivity extends Activity {
         if (pending != null || id == null) return;
         try { UUID.fromString(id); } catch (IllegalArgumentException invalid) { return; }
         pending = id;
+        selected = new JSONArray();
+        openPicker();
+    }
+
+    private void openPicker() {
         try {
             startActivityForResult(new Intent(Intent.ACTION_PICK).setType(Phone.CONTENT_TYPE), PICK_PHONE);
         } catch (ActivityNotFoundException ignored) { deliver(null); }
@@ -108,20 +114,27 @@ public class MeetlyActivity extends Activity {
             deliver(null);
             return;
         }
-        JSONArray records = new JSONArray();
         try (Cursor row = getContentResolver().query(contact, new String[]{Phone.DISPLAY_NAME, Phone.NUMBER}, null, null, null)) {
             if (row != null && row.moveToFirst()) {
-                records.put(new JSONObject().put("name", new JSONArray().put(row.getString(0)))
+                selected.put(new JSONObject().put("name", new JSONArray().put(row.getString(0)))
                     .put("tel", new JSONArray().put(row.getString(1))));
             }
         } catch (SecurityException | IllegalArgumentException | JSONException error) { deliver(null); return; }
-        deliver(records);
+        if (selected.length() == 0 || selected.length() >= 200) {
+            deliver(selected);
+            return;
+        }
+        new AlertDialog.Builder(this).setMessage("선택한 연락처 " + selected.length() + "개")
+            .setPositiveButton("선택 완료", (dialog, which) -> deliver(selected))
+            .setNegativeButton("더 선택", (dialog, which) -> openPicker())
+            .setOnCancelListener(dialog -> deliver(null)).show();
     }
 
     private void deliver(JSONArray records) {
         String id = pending;
         pending = null;
-        if (onMeetly()) web.evaluateJavascript("window.meetlyContactResult?.(" +
+        selected = null;
+        if (onMeetly()) web.evaluateJavascript("if (location.origin === 'https://meetly.r-e.kr') window.meetlyContactResult?.(" +
                 JSONObject.quote(id) + "," + (records == null ? "null" : records.toString()) + ")", null);
     }
     @Override public void onBackPressed() {
