@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { campaignAudience, campaignBody, DispatchError, type DispatchResult, getCampaign, sendCampaign, type SmsTransport } from './dispatch.ts';
+import { campaignAudience, campaignBody, DispatchError, type DispatchResult, getCampaign, monthlyPreview, sendCampaign, type SmsTransport } from './dispatch.ts';
 
 const scheduleInput = campaignAudience.extend({
   name: z.string().trim().min(1).max(80),
@@ -188,6 +188,14 @@ export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: S
       await client.query('UPDATE monthly_schedules SET dismissed_month=$3 WHERE account_id=$1 AND id=$2', [req.accountId, id, month]);
     });
     return reply.code(204).send();
+  });
+  app.get(base + '/:id/:month/preview', async req => {
+    const { id, month } = monthParams.parse(req.params);
+    const at = now();
+    const schedule = await read(req.accountId, id, month);
+    if (month !== kstMonth(at)) throw new MonthlyError('이번 달 발송 대상만 확인할 수 있습니다.', 409);
+    return monthlyPreview(pool, req.accountId, id, previousMonth(at),
+      { purpose: schedule.purpose, product: schedule.product ?? undefined });
   });
   app.put(base + '/:id/:month/approval', async req => {
     const { id, month } = monthParams.parse(req.params);

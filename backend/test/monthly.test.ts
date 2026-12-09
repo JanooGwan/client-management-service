@@ -207,4 +207,40 @@ test('월간 문구 승인, 수동 발송과 자동 예약', async t => {
     assert.equal((await request('POST', early.send, 200, owner.token)).batch_id, sentEarly.batch_id);
     assert.equal(sent.length, 5);
   });
+  await t.test('사은품 문자 미리보기는 같은 일정의 지난달 접수 고객 중 이번 달 제외된 고객과 사유를 표시한다', async () => {
+    time = '2029-12-01T10:00:00+09:00';
+    sent.length = 0;
+    await pool.query("UPDATE messaging_senders SET brand='가상', opt_out_number='0805004233' WHERE account_id=$1", [owner.id]);
+    const numbers = ['01000000081', '01000000082'];
+    const contacts = [];
+    for (const [index, name] of ['가상 고객 A', '가상 고객 B'].entries()) {
+      const person = await request('POST', '/api/customers', 201, owner.token, { name, phone: numbers[index] });
+      const path = '/api/customers/' + person.id;
+      const contract = await request('POST', path + '/contracts', 201, owner.token, { product: '가상 보험' });
+      await request('PUT', path + '/consent', 200, owner.token, { status: 'consented', method: '가상 확인' });
+      contacts.push({ id: person.id, contract: path + '/contracts/' + contract.id });
+    }
+    const item = await create({ purpose: 'promotion', product: undefined, mode: 'reminder' });
+    assert.deepEqual(await request('GET', item.path + '/2029-12/preview', 200, owner.token), { count: 2, excluded: null });
+    await request('PUT', item.approval, 200, owner.token, copy);
+    const december = await request('POST', item.send, 200, owner.token);
+    assert.deepEqual(sent, numbers);
+
+    time = '2030-01-01T10:00:00+09:00';
+    const preview = item.path + '/2030-01/preview';
+    await request('GET', preview, 404, other.token);
+    assert.deepEqual(await request('GET', preview, 200, owner.token), { count: 2, excluded: [] });
+    await request('PATCH', contacts[1].contract, 200, owner.token, { status: 'cancelled' });
+    assert.deepEqual(await request('GET', preview, 200, owner.token), {
+      count: 1, excluded: [{ id: contacts[1].id, name: '가상 고객 B', reason: '유지 중인 계약 없음' }]
+    });
+    const unrelated = await create({ purpose: 'promotion', product: undefined });
+    assert.deepEqual(await request('GET', unrelated.path + '/2030-01/preview', 200, owner.token), { count: 1, excluded: null });
+    await request('PUT', item.path + '/2030-01/approval', 200, owner.token, copy);
+    await request('POST', item.path + '/2030-01/send', 200, owner.token);
+    assert.deepEqual(sent.slice(2), [numbers[0]]);
+
+    await pool.query('UPDATE message_attempts SET recipient_ids=NULL WHERE campaign_id=$1', [december.batch_id]);
+    assert.deepEqual(await request('GET', preview, 200, owner.token), { count: 1, excluded: null });
+  });
 });
