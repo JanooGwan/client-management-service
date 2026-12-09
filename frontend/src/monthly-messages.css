@@ -106,3 +106,24 @@
 .monthly-archive .monthly-row {
   padding: 12px 0;
 }
+
+.monthly-exclusions {
+  margin-block: 12px;
+}
+.monthly-exclusions h3 {
+  font-size: 1rem;
+}
+.monthly-exclusions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.monthly-exclusions li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
