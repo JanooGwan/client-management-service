@@ -42,6 +42,7 @@ Render Blueprint를 저장소에 연결하면 웹 서비스는 `main`의 CI 검�
 | 문서 | 확인할 내용 |
 | --- | --- |
 | [제품 기획](docs/product.md) | 제품 목적, 직업군 후보, 사용 흐름 |
+| [모바일 설치 테스트](docs/mobile-preview.md) | Android APK 설치와 iPhone 테스트 |
 | [MVP 범위](docs/mvp.md) | 첫 버전 제안, 검증에 필요한 완료 조건, 보류 기능 |
 | [아키텍처](docs/architecture.md) | 기술 대안, 플랫폼 권한, 데이터 보호, 개발·배포 환경 |
 | [화면 설계](docs/design.md) | 핵심 화면 구상과 디자인 레퍼런스 공유 방법 |
