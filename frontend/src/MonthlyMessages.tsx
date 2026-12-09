@@ -33,6 +33,12 @@ type Schedule = {
   attention: boolean;
   hold_reason: string | null;
 };
+type AudienceCustomer = { id: string; name: string; reason: string | null };
+type MonthlyPreview = {
+  customers?: AudienceCustomer[];
+  count: number;
+  excluded: { id: string; name: string; reason: string }[] | null;
+};
 type Sender = {
   number: string | null;
   brand: string | null;
@@ -185,6 +191,33 @@ function CreateSchedule({ close, done }: DialogProps) {
   );
 }
 
+function CurrentAudience({ customers, purpose, numberCount }: {
+  customers: AudienceCustomer[];
+  purpose: Purpose;
+  numberCount: number;
+}) {
+  const included = customers.filter(customer => customer.reason === null);
+  const excluded = customers.filter(customer => customer.reason !== null);
+  const inclusionReason = purpose === "promotion" ? "계약 유지 및 광고 수신 동의" : "계약 유지";
+  return (
+    <section className="monthly-audience monthly-exclusions" aria-label="이번 달 고객별 발송 대상">
+      {included.length > numberCount && <p className="monthly-help">같은 번호에는 한 번만 발송합니다.</p>}
+      {[{ label: "포함", rows: included }, { label: "제외", rows: excluded }].map(({ label, rows }) => (
+        <details key={label}>
+          <summary>{label} {rows.length}명</summary>
+          {rows.length === 0 ? <p className="monthly-help">{label}된 고객이 없습니다.</p> : (
+            <ul>
+              {rows.map(({ id, name, reason }) => (
+                <li key={id}><strong>{name}</strong><span>{reason ?? inclusionReason}</span></li>
+              ))}
+            </ul>
+          )}
+        </details>
+      ))}
+    </section>
+  );
+}
+
 function ScheduleAction({
   choice,
   close,
@@ -202,7 +235,7 @@ function ScheduleAction({
   const [review, setReview] = useState(false);
   const action = useAction();
   const [preview, setPreview] = useState<
-    { count: number } | { error: string }
+    MonthlyPreview | { error: string }
   >();
   const [attempt, setAttempt] = useState(0);
   const showPreview = kind === "send" || review;
@@ -210,10 +243,7 @@ function ScheduleAction({
     if (!showPreview) return;
     let active = true;
     setPreview(undefined);
-    api<{ count: number }>("/api/messaging/preview", "POST", {
-      purpose: s.purpose,
-      product: s.product || undefined,
-    })
+    api<MonthlyPreview>(`${schedulesPath}/${s.id}/${s.month}/preview${kind === "send" ? "?customers=true" : ""}`)
       .then((result) => {
         if (active) setPreview(result);
       })
@@ -223,7 +253,7 @@ function ScheduleAction({
     return () => {
       active = false;
     };
-  }, [showPreview, s.purpose, s.product, attempt]);
+  }, [showPreview, kind, s.id, s.month, attempt]);
   const formattedBody =
     s.purpose === "promotion" && sender?.promotionReady
       ? [
@@ -312,10 +342,27 @@ function ScheduleAction({
             </dl>
             {showPreview &&
               (preview && "count" in preview ? (
-                <p>
-                  현재 예상 수신 번호 <strong>{preview.count}개</strong> · 발송
-                  시 계약과 수신 조건을 다시 확인합니다.
-                </p>
+                <div aria-live="polite">
+                  <p>이번 달 예상 수신 번호 <strong>{preview.count}개</strong></p>
+                  {kind === "send" && preview.customers && (
+                    <CurrentAudience customers={preview.customers} purpose={s.purpose} numberCount={preview.count} />
+                  )}
+                  {preview.excluded === null ? (
+                    <p className="monthly-help">비교할 지난달 발송 명단이 없습니다.</p>
+                  ) : preview.excluded.length === 0 ? (
+                    <p className="monthly-help">지난달 발송 대상 중 이번 달에 제외된 고객이 없습니다.</p>
+                  ) : (
+                    <section className="monthly-exclusions">
+                      <h3>지난달 대비 제외된 고객 {preview.excluded.length}명</h3>
+                      <ul>
+                        {preview.excluded.map(({ id, name, reason }) => (
+                          <li key={id}><strong>{name}</strong><span>{reason}</span></li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  <p className="monthly-help">발송 시 계약과 수신 조건을 다시 확인합니다.</p>
+                </div>
               ) : (
                 <Status
                   error={

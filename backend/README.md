@@ -80,6 +80,7 @@ Content-Type: application/json
 | `PUT /customers/:customerId/consent` | 광고 수신 동의·거부와 확인 방법 기록. 화면에서 확인한 번호를 `expectedPhone`으로 전달하면 그 사이 번호가 변경된 경우 409를 반환한다. |
 | `GET /messaging/sender`, `POST /messaging/preview` | 발신번호 연결 상태, 수신 조건에 맞는 서로 다른 번호의 수 |
 | `POST /messaging/send`, `GET /messaging/history` | 직접 발송과 발송 결과. 클라이언트는 같은 발송을 재시도할 때 같은 `requestId`를 사용한다. |
+| `GET /monthly-schedules/:id/:month/preview` | 이번 달 예상 수신 번호 수와 같은 일정의 지난달 접수 고객 중 이번 달 제외된 고객·사유. 비교할 접수 명단이 없으면 `excluded: null`, 제외 고객이 없으면 빈 배열. 발송 확인에서 `?customers=true`로 현재 계정 고객의 `id, name, reason` 목록도 요청한다. 포함 고객의 사유 값은 `null`이고, 수신 번호 수는 같은 번호를 한 번만 센다. |
 | `GET, POST /monthly-schedules`, `DELETE /monthly-schedules/:id` | 월간 일정 조회·생성·중단 |
 | `PUT /monthly-schedules/:id/:month/approval`, `POST /monthly-schedules/:id/:month/send` | 해당 한국 시간 월(`YYYY-MM`)의 문안 승인, 승인된 회차 직접 발송 |
 | `GET /monthly-attention` | 이번 달과 지난달의 보류·확인 필요 알림 |
