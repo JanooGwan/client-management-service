@@ -1,3 +1,4 @@
+import { templateRoutes } from './templates.ts';
 import { accountRoutes, recoveryRoutes, loadMailer, type Mailer } from './email.ts';
 import { pushRoutes, type PushConfig } from './push.ts';
 import { demoRoutes } from './demo.ts';
@@ -55,6 +56,7 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
     recordRoutes(api, pool);
     customerMessagingRoutes(api, pool);
     reconcileRoutes(api, pool);
+    templateRoutes(api, pool);
     dispatchRoutes(api, pool, transport);
     monthlyRoutes(api, pool, transport, monthlyClock);
   }, { prefix: '/api' });
