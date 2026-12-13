@@ -38,8 +38,8 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
     const { rows } = await pool.query('SELECT DISTINCT product FROM customer_contracts WHERE account_id=$1 ORDER BY product', [req.accountId]);
     return rows.map(row => row.product);
   });
-  app.get('/customers', async req => {
-    const { q, limit, offset, contract, product, consent, inactiveDays, sort } = search.parse(req.query);
+  async function directory(accountId: string, query: unknown, exporting = false) {
+    const { q, limit, offset, contract, product, consent, inactiveDays, sort } = search.parse(query);
     const digits = /^[+0-9() -]+$/.test(q) ? q.replace(/\D/g, '') : '';
     const order = { name: '', recent: 'last_consulted_at DESC NULLS LAST,', oldest: 'last_consulted_at ASC NULLS LAST,' }[sort];
     const result = await pool.query(`
@@ -65,9 +65,16 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
       AND ($7::int IS NULL OR last_consulted_at <= now() - $7 * interval '24 hours')
       AND (NOT $8::boolean OR last_consulted_at IS NULL)
       ORDER BY ${order} c.name, c.id LIMIT $9 OFFSET $10`,
-      [req.accountId, q, digits, consent, contract, product, inactiveDays === 'never' ? null : inactiveDays,
-        inactiveDays === 'never', limit, offset]);
+      [accountId, q, digits, consent, contract, product, inactiveDays === 'never' ? null : inactiveDays,
+        inactiveDays === 'never', exporting ? 10001 : limit, exporting ? 0 : offset]);
     return result.rows;
+  }
+  app.get('/customers', req => directory(req.accountId, req.query));
+  // One snapshot across all pages. Do not silently truncate or return consultation data.
+  app.get('/customers/export', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const rows = await directory(req.accountId, req.query, true);
+    if (rows.length > 10000) return reply.code(422).send({ error: '필터로 고객을 1만 명 이하로 좁혀 주세요.' });
+    return rows.map(({ name, phone, email }) => ({ name, phone, email }));
   });
 
   app.post('/customers', async (req, reply) => {

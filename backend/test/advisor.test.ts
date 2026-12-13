@@ -53,6 +53,17 @@ test('체험 수첩의 데이터와 발송 권한 분리', async t => {
   assert.equal((await list(demo)).length, 30);
   assert.equal((await list(owner)).length, 1);
   assert.equal((await list(other)).length, 0);
+  await t.test('명단 내보내기는 계정과 필터를 지키고 페이지 밖의 연락처까지 반환한다', async () => {
+    const path = '/api/customers/export';
+    await request('GET', path, 401);
+    assert.deepEqual(await request('GET', path, 200, other), []);
+    assert.deepEqual(await request('GET', path, 200, owner), [{ name: real.name, phone: null, email: null }]);
+    assert.equal((await request('GET', path + '?limit=1&offset=5', 200, demo)).length, 30);
+    assert.deepEqual(await request('GET', path + '?q=' + encodeURIComponent(real.name), 200, demo), []);
+    const filtered = await request('GET', path + '?contract=active&consent=consented', 200, demo);
+    assert.equal(filtered.length, 20);
+    assert.deepEqual(Object.keys(filtered[0]).sort(), ['email', 'name', 'phone']);
+  });
   await request('GET', '/api/customers', 403, other + '.' + id);
   await request('DELETE', '/api/customers/' + real.id, 404, demo);
   await request('DELETE', '/api/demo', 403, owner);
@@ -112,6 +123,7 @@ test('체험 수첩의 데이터와 발송 권한 분리', async t => {
   });
 
   await request('DELETE', '/api/demo', 204, demo);
+  await request('GET', '/api/customers/export', 403, demo);
   await request('GET', '/api/customers', 403, demo);
   assert.equal((await list(owner))[0].id, real.id);
   const fresh = await enter();
