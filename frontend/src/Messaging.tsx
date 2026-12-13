@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, current, dateTime, LIMIT, paged, useRead } from "./data";
 import { Modal, Pages, Status, useAction } from "./ui";
 import MonthlyMessages from "./MonthlyMessages";
+import Practice from "./Practice";
 import "./messaging.css";
 
 type Purpose = "notice" | "promotion";
@@ -249,7 +250,7 @@ export default function Messaging({
 }: {
   initialMonthly: boolean;
 }) {
-  const [tab, setTab] = useState<"direct" | "monthly" | "history">(
+  const [tab, setTab] = useState<"direct" | "monthly" | "history" | "practice">(
     initialMonthly ? "monthly" : "direct",
   );
   const [version, setVersion] = useState(0);
@@ -283,8 +284,11 @@ export default function Messaging({
         >
           발송 결과
         </button>
+        <button aria-pressed={tab === "practice"} onClick={() => setTab("practice")}>
+          발송 연습
+        </button>
       </div>
-      {tab === "history" ? (
+      {tab === "practice" ? <Practice /> : tab === "history" ? (
         <History version={version} />
       ) : !sender ? (
         <Status error={error} retry={() => setSenderAttempt((n) => n + 1)} />

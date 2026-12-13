@@ -238,11 +238,32 @@ export async function sendCampaign(pool: pg.Pool, accountId: string, input: Camp
   return result;
 }
 
+// These CTEs shadow both live tables only for this read. Sample rows never enter the contact book.
+const sampleAudience = `
+  customers(account_id,id,name,phone,marketing_consent) AS (VALUES
+    ($1::uuid,1,'가상 A · 신규','01000000001','consented'),
+    ($1::uuid,2,'가상 B · 당월 해지','01000000002','consented'),
+    ($1::uuid,3,'가상 C · 유지','01000000003','unknown')
+  ), customer_contracts AS (
+    SELECT account_id,id AS customer_id,'예시 상품' AS product,
+           CASE WHEN id=2 THEN 'cancelled' ELSE 'active' END AS status FROM customers
+  ),`;
+
 export function dispatchRoutes(app: FastifyInstance, pool: pg.Pool, transport = configuredTransport()) {
   app.get('/messaging/sender', req => senderStatus(pool, req.accountId, transport));
   app.post('/messaging/preview', async req => {
     const audience = campaignAudience.parse(req.body);
     return (await pool.query(`SELECT count(*)::int AS count FROM (${eligibleNumbers}) n`, eligibleParams(req.accountId, audience))).rows[0];
+  });
+  app.post('/messaging/practice', async req => {
+    const input = campaignAudience.extend({ source: z.enum(['sample', 'book']) }).parse(req.body);
+    const sample = input.source === 'sample';
+    return (await pool.query(`
+      WITH ${sample ? sampleAudience : ''} audience AS (${audienceCustomers})
+      SELECT count(DISTINCT number) FILTER (WHERE reason IS NULL)::int AS count,
+        COALESCE(json_agg(json_build_object('id', id::text, 'name', name, 'reason', reason)
+          ORDER BY name, id), '[]'::json) AS customers FROM audience`,
+      eligibleParams(req.accountId, input))).rows[0];
   });
   app.post('/messaging/send', req => sendCampaign(pool, req.accountId, campaignInput.parse(req.body), 'manual', transport));
   app.get('/messaging/history', async req => {

@@ -191,7 +191,7 @@ function CreateSchedule({ close, done }: DialogProps) {
   );
 }
 
-function CurrentAudience({ customers, purpose, numberCount }: {
+export function CurrentAudience({ customers, purpose, numberCount }: {
   customers: AudienceCustomer[];
   purpose: Purpose;
   numberCount: number;
