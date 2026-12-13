@@ -3,7 +3,9 @@
 set -euo pipefail
 [[ $EUID == 0 && -f /etc/meetly/backup.pub ]]
 cd "$(dirname "$0")"
-command -v age docker flock systemctl >/dev/null
+for tool in age docker flock systemctl python3; do
+  command -v "$tool" >/dev/null || { echo "Missing dependency: $tool" >&2; exit 1; }
+done
 install -d -m 0755 /usr/local/lib/meetly-deploy
 install -m 0755 backup.sh monitor.py /usr/local/lib/meetly-deploy/
 install -m 0644 meetly-{backup,monitor}.{timer,service} /etc/systemd/system/

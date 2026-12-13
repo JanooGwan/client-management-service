@@ -15,13 +15,16 @@ flock -n 9
 docker exec "$db" sh -ec '
   exec psql -Xw -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:?}" \
     -c "SELECT 1 FROM public.schema_migrations, public.customers, public.sessions, public.monthly_schedules LIMIT 0"
-' >/dev/null
+' >/dev/null 2>&1 || { echo 'Backup database check failed' >&2; exit 1; }
 tmp=$(mktemp "$dir/.partial.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
 docker exec "$db" sh -ec '
   exec pg_dump -w -Fc -Z 3 -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:?}" \
     --exclude-table-data=public.sessions --no-privileges
-' | age -r "$recipient" > "$tmp"
+' 2>/dev/null | age -r "$recipient" > "$tmp" || {
+  echo "Database dump or encryption failed" >&2
+  exit 1
+}
 [[ -s "$tmp" ]]
 # Link only a complete file. Never overwrite another backup.
 ln "$tmp" "$dir/meetly-$(date -u +%Y%m%dT%H%M%S%NZ).dump.age"
