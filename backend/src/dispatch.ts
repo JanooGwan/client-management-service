@@ -139,6 +139,22 @@ function carrierBytes(text: string) {
   return Array.from(text).reduce((sum, char) => sum + (char.charCodeAt(0) < 128 ? 1 : 2), 0);
 }
 
+// Consider every contact sharing this number, even when only one is eligible.
+// Never guess a name for a shared phone. Only names from this account are visible.
+const personalizedNumbers = `
+  SELECT number, CASE WHEN count(DISTINCT name)=1 THEN min(name) END AS name
+  FROM (${audienceCustomers}) audience
+  WHERE number IS NOT NULL GROUP BY number HAVING bool_or(reason IS NULL) ORDER BY number`;
+const checkedRecipients = `
+  SELECT id, name, reason FROM (${audienceCustomers}) audience`;
+
+function personalized(input: Campaign, name?: string | null): Campaign {
+  const safe = name && !/[{}\r\n]/.test(name) ? name.trim() : '';
+  const body = input.body.replaceAll('{고객명}', () => safe || '고객');
+  if (body.length > 1000) throw new DispatchError('고객 이름을 넣으면 1,000자를 넘는 문자가 있어요. 문구를 줄여 주세요.', 400);
+  return { ...input, body };
+}
+
 function messageContent(sender: Sender, input: Campaign, now: Date) {
   if (input.purpose === 'notice') return { body: input.body };
   if (!sender.brand || !sender.optOutNumber) throw new DispatchError('광고 발신자명과 무료 수신거부 번호를 먼저 연결하세요.');
@@ -191,13 +207,20 @@ async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, 
     }
     const sender = await readSender(client, accountId);
     if (!sender || !transport) throw new DispatchError('인증된 발신번호를 등록하고 문자 발송 서비스를 연결하세요.');
-    const content = messageContent(sender, input, now());
-    const targets = await client.query<{number: string}>(eligibleNumbers + ' ORDER BY number', eligibleParams(accountId, input));
+    const hasName = input.body.includes('{고객명}');
+    const targets = await client.query<{number: string; name?: string | null}>(
+      hasName ? personalizedNumbers : eligibleNumbers + ' ORDER BY number', eligibleParams(accountId, input));
+    // Validate every expanded body before contacting the first recipient.
+    const at = now();
+    if (!hasName || !targets.rows.length) messageContent(sender, input, at);
     if (!targets.rows.length) throw new DispatchError('발송 대상이 없습니다.');
+    if (hasName) {
+      for (const row of targets.rows) messageContent(sender, personalized(input, row.name), at);
+    }
     const id = inserted.rows[0].id;
     await client.query('INSERT INTO message_attempts (campaign_id, ordinal) SELECT $1, generate_series(1,$2::int)', [id, targets.rows.length]);
     await client.query('COMMIT');
-    return { id, targets: targets.rows, sender, content, transport };
+    return { id, targets: targets.rows, sender, transport };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -214,22 +237,28 @@ export async function sendCampaign(pool: pg.Pool, accountId: string, input: Camp
     for (const [index, target] of claim.targets.entries()) {
       const sender = await readSender(pool, accountId);
       const isPromotion = campaign.purpose === 'promotion';
-      const eligible = await pool.query<{id: string}>(eligibleCustomers, eligibleParams(accountId, campaign, target.number));
+      const { rows } = await pool.query<{id: string; name: string; reason: string | null}>(
+        checkedRecipients, eligibleParams(accountId, campaign, target.number));
+      const eligible = rows.filter(row => !row.reason);
+      const name = rows.every(row => row.name === rows[0].name) ? rows[0]?.name : null;
+      const at = now();
       let outcome: Outcome | 'skipped' = 'skipped';
       let providerId: string | undefined;
-      if (eligible.rowCount && sender?.number === claim.sender.number &&
-          (!isPromotion || (sender.brand === claim.sender.brand && sender.optOutNumber === claim.sender.optOutNumber && promotionHours(now())))) {
+      if (eligible.length && sender?.number === claim.sender.number &&
+          (!isPromotion || (sender.brand === claim.sender.brand && sender.optOutNumber === claim.sender.optOutNumber && promotionHours(at)))) {
         try {
+          const content = messageContent(sender, personalized(campaign, name), at);
           const result = await claim.transport.send({
-            from: sender.number, to: target.number, ...claim.content, reference: claim.id + '/' + (index + 1)
+            from: sender.number, to: target.number, ...content, reference: claim.id + '/' + (index + 1)
           });
           outcome = typeof result === 'string' ? result : result.outcome;
           if (typeof result === 'object') providerId = result.providerId;
-        } catch {
-          outcome = 'uncertain';
+        } catch (error) {
+          // A name change after preflight can make the message too long.
+          outcome = error instanceof DispatchError ? 'skipped' : 'uncertain';
         }
       }
-      const recipients = source === 'monthly' && outcome === 'accepted' ? eligible.rows.map(row => row.id) : null;
+      const recipients = source === 'monthly' && outcome === 'accepted' ? eligible.map(row => row.id) : null;
       await pool.query('UPDATE message_attempts SET outcome=$3, provider_id=$4, recipient_ids=$5 WHERE campaign_id=$1 AND ordinal=$2',
         [claim.id, index + 1, outcome, providerId ?? null, recipients]);
     }
