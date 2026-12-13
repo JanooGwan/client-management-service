@@ -50,7 +50,7 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
         <form onSubmit={e => { e.preventDefault(); void check(); }}>
           <div className="message-options">
             <label>연습 명단
-              <select value={source} disabled={action.busy} onChange={e => setSource(e.target.value)}>
+              <select className="native-picker" value={source} disabled={action.busy} onChange={e => setSource(e.target.value)}>
                 <option value="sample">가상 고객 3명</option>
                 <option value="book">{book} · {schedule?.product ?? "전체 상품"}</option>
               </select>

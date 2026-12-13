@@ -192,15 +192,19 @@ body:has(.signed-in) {
 .signed-in select {
   appearance: none;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
   text-overflow: ellipsis;
   padding-right: 44px;
   background: #fffefa url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' fill='none' stroke='%23344f40' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center;
 }
 
-/* Enhance the open menu on desktop, retaining the system picker on touchscreens. */
+/* The native picker handles unbounded product names and phone numbers.
+   base-select clips its anonymous label over the arrow for long values. */
 @supports (appearance: base-select) {
   @media (pointer: fine) and (forced-colors: none) {
-    .signed-in select, .signed-in select::picker(select) { appearance: base-select; }
+    .signed-in select:not(.native-picker),
+    .signed-in select:not(.native-picker)::picker(select) { appearance: base-select; }
     .signed-in select::picker-icon { display: none; }
     .signed-in select::picker(select) {
       margin-block: 5px;
@@ -211,16 +215,20 @@ body:has(.signed-in) {
       box-shadow: 0 8px 24px #382a141a;
       color: var(--ink);
       font: inherit;
+      box-sizing: border-box;
+      width: anchor-size(width);
+      max-width: calc(100vw - 24px);
       max-height: 45dvh;
     }
-    .signed-in option {
+    .signed-in select:not(.native-picker) option {
       padding: 10px 12px;
       min-height: 44px;
       border-radius: 11px;
+      white-space: normal;
       overflow-wrap: anywhere;
     }
-    .signed-in option:checked { background: #e6ede4; color: var(--forest); font-weight: 600; }
-    .signed-in option:is(:hover, :focus-visible) { background: var(--forest); color: white; }
+    .signed-in select:not(.native-picker) option:checked { background: #e6ede4; color: var(--forest); font-weight: 600; }
+    .signed-in select:not(.native-picker) option:is(:hover, :focus-visible) { background: var(--forest); color: white; }
   }
 }
 @media (forced-colors: active) {

@@ -41,7 +41,7 @@ export default function DirectoryFilters({ filters, change, version }: {
           </select>
         </label>
         <label>상품
-          <select {...field("product")} disabled={filters.contract === "none" || !products}>
+          <select className="native-picker" title={filters.product} {...field("product")} disabled={filters.contract === "none" || !products}>
             <option value="">전체 상품</option>
             {filters.product && !products?.includes(filters.product) && <option>{filters.product}</option>}
             {products?.map(name => <option key={name}>{name}</option>)}
