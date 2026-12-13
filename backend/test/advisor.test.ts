@@ -79,6 +79,12 @@ test('체험 수첩의 데이터와 발송 권한 분리', async t => {
     const [monthly] = await request('GET', '/api/monthly-schedules', 200, demo);
     const preview = '/api/monthly-schedules/' + monthly.id + '/' + monthly.month + '/preview';
     assert.equal((await request('GET', preview, 200, demo)).count, 20);
+    const occurrence = preview.slice(0, -'/preview'.length);
+    await request('PUT', occurrence + '/approval', 200, demo, { body: '체험용 문구' });
+    const held = await request('POST', occurrence + '/send', 200, demo, { expectedBody: '체험용 문구' });
+    assert.equal(held.state, 'held');
+    assert.equal(calls, 0);
+    assert.deepEqual(await request('GET', '/api/messaging/history', 200, demo), []);
   });
 
   await t.test('계약·상품·동의 조건과 최근 상담일을 페이지 구분 전에 적용한다', async () => {
