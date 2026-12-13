@@ -160,6 +160,80 @@ body:has(.signed-in) {
 .directory-layout .search input { padding-inline: 4px; }
 .directory-layout .search svg { flex: none; }
 .signed-in :is(input, textarea, select) { font-size: 16px; }
+
+/* Keep search, segmented numbers and checkboxes in their own controls. */
+.signed-in :is(select, textarea, :where(label:not(.search) > input:not([type=checkbox], [type=radio], [type=file]))) {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 11px 15px;
+  border: 1px solid #b7a88e;
+  border-radius: 14px;
+  background-color: #fffefa;
+  color: var(--ink);
+  font-family: inherit;
+  font-weight: 400;
+  line-height: 1.5;
+
+  &::placeholder { color: #766e61; opacity: 1; }
+  &:hover:enabled { border-color: var(--field-edge); }
+  &:focus-visible {
+    border-color: var(--forest);
+    outline: 2px solid var(--forest);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    color: var(--muted);
+    background-color: #ede7da;
+    cursor: not-allowed;
+    opacity: 1;
+  }
+}
+.signed-in select {
+  appearance: none;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 44px;
+  background: #fffefa url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' fill='none' stroke='%23344f40' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center;
+}
+
+/* The native picker handles unbounded product names and phone numbers.
+   base-select clips its anonymous label over the arrow for long values. */
+@supports (appearance: base-select) {
+  @media (pointer: fine) and (forced-colors: none) {
+    .signed-in select:not(.native-picker),
+    .signed-in select:not(.native-picker)::picker(select) { appearance: base-select; }
+    .signed-in select::picker-icon { display: none; }
+    .signed-in select::picker(select) {
+      margin-block: 5px;
+      padding: 5px;
+      background: #fffefa;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 8px 24px #382a141a;
+      color: var(--ink);
+      font: inherit;
+      box-sizing: border-box;
+      width: anchor-size(width);
+      max-width: calc(100vw - 24px);
+      max-height: 45dvh;
+    }
+    .signed-in select:not(.native-picker) option {
+      padding: 10px 12px;
+      min-height: 44px;
+      border-radius: 11px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .signed-in select:not(.native-picker) option:checked { background: #e6ede4; color: var(--forest); font-weight: 600; }
+    .signed-in select:not(.native-picker) option:is(:hover, :focus-visible) { background: var(--forest); color: white; }
+  }
+}
+@media (forced-colors: active) {
+  .signed-in select { appearance: auto; background-image: none; padding-right: 12px; }
+}
 @media (max-width: 1199px), (pointer: coarse) and (max-width: 1366px) {
   .signed-in { width: calc(100% - 48px); display: flex; }
   .signed-in .mast { min-height: 76px; }
@@ -329,15 +403,13 @@ body:has(.signed-in) {
 .filter-fields {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11em), 1fr));
   gap: 12px;
   padding: 16px;
   background: #fffaf3;
   border-radius: 18px;
 }
 .filter-fields label { min-width: 0; display: grid; gap: 6px; }
-.filter-fields select { min-width: 0; width: 100%; min-height: 44px; padding-inline: 8px; }
-.filter-fields select { border: 1px solid var(--field-edge); border-radius: 10px; background: white; color: var(--ink); }
 @media (max-width: 760px) {
   .directory-layout:has(.filter-fields) .desk-agenda { order: 1; margin-top: 14px; }
 }

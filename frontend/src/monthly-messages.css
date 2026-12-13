@@ -53,20 +53,6 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
-.monthly-form select {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--line);
-  background: #fffefa;
-  border-radius: 7px;
-  padding: 11px 12px;
-  font: inherit;
-  color: var(--ink);
-}
-.monthly-form select:focus-visible {
-  outline: 3px solid #b85830;
-  outline-offset: 3px;
-}
 .monthly-form label + .monthly-help,
 .monthly-pair + .monthly-help {
   margin-top: -10px;

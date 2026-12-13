@@ -193,6 +193,7 @@ export default function ContactImport({
                   </label>
                   {row.phones.length > 1 ? (
                     <select
+                      className="native-picker"
                       aria-label={row.name + " 고객의 전화번호 선택"}
                       value={row.phone}
                       disabled={!row.selected || action.busy}

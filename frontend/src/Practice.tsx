@@ -1,3 +1,5 @@
+import { Info } from "lucide-react";
+import MessageField from "./MessageField";
 import { useState } from "react";
 import { api, inDemo } from "./data";
 import { CurrentAudience } from "./MonthlyMessages";
@@ -41,31 +43,31 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
   return (
     <section className="message-panel">
       <h2>발송 연습 · 0원</h2>
-      <p className="message-feedback">연습할 때는 실제 문자를 보내지 않아요. 이 화면을 나가면 연습 내용은 사라져요.</p>
+      <p className="message-feedback"><Info size={18} aria-hidden="true" />연습할 때는 실제 문자를 보내지 않아요. 이 화면을 나가면 연습 내용은 사라져요.</p>
       {schedule && <p><strong>{schedule.name}</strong> · 연습용으로 복사했어요. 원래 일정의 승인 상태와 예약은 그대로예요.</p>}
       {action.error && <p role="alert">{action.error}</p>}
       {!preview ? (
         <form onSubmit={e => { e.preventDefault(); void check(); }}>
-          <label>연습 명단
-            <select value={source} disabled={action.busy} onChange={e => setSource(e.target.value)}>
-              <option value="sample">가상 고객 3명</option>
-              <option value="book">{book} · {schedule?.product ?? "전체 상품"}</option>
-            </select>
-          </label>
-          <label>문자 목적
-            <select value={purpose} disabled={action.busy || !!schedule} onChange={e => {
-              const promotion = e.target.value === "promotion";
-              const next = promotion ? "promotion" : "notice";
-              if (body === templates[purpose]) setBody(templates[next]);
-              setPurpose(next);
-            }}>
-              <option value="promotion">광고·사은품 안내</option>
-              <option value="notice">계약 안내</option>
-            </select>
-          </label>
-          <label>연습 문구
-            <textarea required rows={4} maxLength={1000} disabled={action.busy} value={body} onChange={e => setBody(e.target.value)} />
-          </label>
+          <div className="message-options">
+            <label>연습 명단
+              <select className="native-picker" value={source} disabled={action.busy} onChange={e => setSource(e.target.value)}>
+                <option value="sample">가상 고객 3명</option>
+                <option value="book">{book} · {schedule?.product ?? "전체 상품"}</option>
+              </select>
+            </label>
+            <label>문자 목적
+              <select value={purpose} disabled={action.busy || !!schedule} onChange={e => {
+                const promotion = e.target.value === "promotion";
+                const next = promotion ? "promotion" : "notice";
+                if (body === templates[purpose]) setBody(templates[next]);
+                setPurpose(next);
+              }}>
+                <option value="promotion">광고·사은품 안내</option>
+                <option value="notice">계약 안내</option>
+              </select>
+            </label>
+          </div>
+          <MessageField label="연습 문구" value={body} onChange={setBody} disabled={action.busy} />
           <button disabled={!body.trim() || action.busy} className="primary">대상 확인</button>
         </form>
       ) : (
