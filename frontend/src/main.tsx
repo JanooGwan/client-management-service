@@ -123,7 +123,7 @@ function App() {
           </div>
         )}
       </header>
-      {user && user.token.includes(".") && <Demo key={user.token} user={user} />}
+      {user && user.token.includes(".") && <Demo key={"demo-" + user.token} user={user} />}
       {action.error && <p role="alert">{action.error}</p>}
       {user && (
         <nav className="workspace-nav" aria-label="주 메뉴">
