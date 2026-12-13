@@ -1,5 +1,8 @@
 export type PhoneParts = [string, string, string];
 
+export const displayPhone = (phone: string) =>
+  phone.replace(/^(010)(\d{4})(\d{4})$/, "$1-$2-$3");
+
 export function splitPhone(value: string): PhoneParts | null {
   if (!value) return ["", "", ""];
   const digits = value.replace(/[\s()-]/g, "").replace(/^(?:\+82|0082)0?/, "0");

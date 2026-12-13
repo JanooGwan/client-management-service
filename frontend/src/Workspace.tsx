@@ -27,6 +27,7 @@ import {
   type Kind,
   type RecordItem,
 } from "./data";
+import { displayPhone } from "./phone";
 import Editor, { type Edit } from "./Editor";
 import { Empty, Pages, SearchBox, Status, useAction } from "./ui";
 
@@ -127,7 +128,7 @@ function Customers({
                     <a className="contact-card" href={"#customer/" + c.id}>
                       <strong>{c.name}</strong>
                       <div className="card-contact">
-                        {c.phone && <span>{c.phone}</span>}
+                        {c.phone && <span>{displayPhone(c.phone)}</span>}
                         {c.email && <span>{c.email}</span>}
                         {!c.phone && !c.email && <span>연락처 미등록</span>}
                         <span>{c.last_consulted_at ? "마지막 상담 " + new Date(c.last_consulted_at).toLocaleDateString("ko-KR") : "상담 기록 없음"}</span>
@@ -386,9 +387,9 @@ function Detail({
               )}
               {!customer.phone && !customer.email && <p className="contact">등록된 연락처 없음</p>}
               <div className="profile-actions">
-                {customer.phone && (inDemo() ? <span>{customer.phone}</span> :
+                {customer.phone && (inDemo() ? <span>{displayPhone(customer.phone)}</span> :
                   <a className="call-customer" href={`tel:${customer.phone}`}>
-                    <Phone size={16} /> 전화하기 <span>{customer.phone}</span>
+                    <Phone size={16} /> 전화하기 <span>{displayPhone(customer.phone)}</span>
                   </a>
                 )}
                 <button onClick={() => {
