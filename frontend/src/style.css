@@ -361,7 +361,7 @@ textarea {
 .input-icon {
   display: flex;
   align-items: center;
-  background: #fffefa;
+  background: #fff;
   border: 1px solid var(--field-edge);
   border-radius: 7px;
   padding: 0 4px 0 12px;
@@ -376,6 +376,21 @@ textarea {
   font-size: 16px;
   font-weight: 400;
   padding: 13px 10px;
+}
+.input-icon:focus-within {
+  border-color: var(--forest);
+  box-shadow: inset 0 0 0 1px var(--forest);
+}
+.input-icon input:focus-visible {
+  outline: none;
+}
+.input-icon button:focus-visible {
+  outline-color: var(--forest);
+  outline-offset: -4px;
+}
+.input-icon input:is(:autofill, :-webkit-autofill) {
+  box-shadow: inset 0 0 0 100px #fff;
+  -webkit-text-fill-color: var(--ink);
 }
 .input-icon button {
   width: 44px;
