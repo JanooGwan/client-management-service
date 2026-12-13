@@ -32,6 +32,22 @@ git clone https://github.com/garrytan/gstack.git .agents/skills/gstack &&
 
 이 저장소에서 새 Codex 세션을 열고 `$office-hours`로 시작한다. 첫 주제는 월간 사은품 문자다. 가상 고객으로 발송 대상과 제외 사유를 확인하고, 상담사가 그달 본문을 승인하지 않았을 때의 보류 흐름을 검토한다. 이 설치에서는 Chromium을 생략하므로 브라우저를 구동하는 QA에는 별도 설치가 필요하다. [gstack 공식 설치 안내](https://github.com/garrytan/gstack/blob/main/docs/hosts.md)
 
+## Codex에서 한국어 문구 다듬기
+
+[im-not-ai](https://github.com/epoko77-ai/im-not-ai)의 Codex 스킬을 이 프로젝트에만 설치한다. 저장소 루트에서 아래 명령을 실행한다.
+
+```sh
+(
+  set -e
+  src=$(mktemp -d)
+  git clone --filter=blob:none https://github.com/epoko77-ai/im-not-ai.git "$src"
+  git -C "$src" checkout --detach 06e8c3d63007343b04bc2640420b551dce3d27c0
+  CODEX_HOME="$PWD/.agents" bash "$src/install.sh" --codex-only --copy
+)
+```
+
+새 Codex 세션에서 `$humanize-korean 월간 문자 승인 안내를 다듬어 줘`처럼 요청한다. 화면에 표시할 문구만 사용하고 실제 고객 정보와 상담 내용은 넣지 않는다. 설치한 스킬과 `_workspace/`의 작업 결과는 Git에서 제외한다.
+
 ## Azure VM에 자동 배포하기
 
 운영 VM에 배포 타이머를 한 번 설치하면 GitHub Actions가 검사하고 게시한 이미지를 받아 앱을 교체한다. [최초 설치와 복구 방법](deploy/azure/README.md)
