@@ -1,6 +1,12 @@
+import "./wasm.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { brief } from "../src/brief.ts";
+import { prepareBrief, summarize } from "../src/brief.ts";
+
+function brief(...args: Parameters<typeof prepareBrief>) {
+  const { sentences, suggestions } = prepareBrief(...args);
+  return { summary: summarize(sentences), suggestions };
+}
 
 const now = new Date("2026-12-13T01:00:00Z");
 const note = (body:string, consulted_at="2026-12-12T15:30:00Z") => ({body, consulted_at});
@@ -30,4 +36,10 @@ test("긴 메모의 핵심 문장은 원문 근거가 있고 최근 메모와 �
   const {summary} = brief([note(lines.join(" "))], now);
   assert.equal(summary.length, 3);
   assert.ok(summary.every(s => lines.includes(s.text) && s.text.includes("갱신")));
+});
+
+test("한글과 영문 대소문자가 섞여도 원문과 출처 순서를 유지한다", () => {
+  const body = "햇빛. ABC 갱신. aBc 심사. 바람. abc 서류.";
+  assert.deepEqual(brief([note(body)], now).summary.map(s => s.text),
+    ["ABC 갱신.", "aBc 심사.", "abc 서류."]);
 });
