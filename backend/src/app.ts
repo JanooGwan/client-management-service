@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { reconcileRoutes } from './reconcile.ts';
 import Fastify from 'fastify';
 import rateLimit from '@fastify/rate-limit';
@@ -11,7 +12,9 @@ import { MonthlyError, monthlyRoutes } from './monthly.ts';
 import { recordRoutes } from './records.ts';
 
 export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, monthlyClock?: () => Date) {
-  const app = Fastify({ logger: false, bodyLimit: 65536 });
+  const proxy = process.env.MEETLY_PROXY_IP;
+  if (proxy && !isIP(proxy)) throw new Error('MEETLY_PROXY_IP에는 프록시 IP 하나만 지정하세요.');
+  const app = Fastify({ logger: false, bodyLimit: 65536, trustProxy: proxy || false });
   await app.register(rateLimit, { global: false });
   app.decorateRequest('accountId', '');
   app.addHook('onRequest', async (_req, reply) => {
