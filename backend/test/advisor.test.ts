@@ -81,6 +81,30 @@ test('체험 수첩의 데이터와 발송 권한 분리', async t => {
     assert.equal((await request('GET', preview, 200, demo)).count, 20);
   });
 
+  await t.test('계약·상품·동의 조건과 최근 상담일을 페이지 구분 전에 적용한다', async () => {
+    const filter = (query: string) => request('GET', '/api/customers?' + encodeURI(query), 200, demo);
+    assert.equal((await filter('contract=active&consent=consented')).length, 20);
+    assert.equal((await filter('contract=cancelled')).length, 3);
+    assert.equal((await filter('consent=opted_out')).length, 3);
+    assert.equal((await filter('contract=none&consent=unknown')).length, 4);
+    assert.equal((await filter('inactiveDays=30')).length, 11);
+    assert.equal((await filter('inactiveDays=60')).length, 7);
+    assert.equal((await filter('inactiveDays=90')).length, 3);
+    assert.equal((await filter('inactiveDays=never')).length, 1);
+    assert.equal((await filter('sort=recent&limit=1&offset=14'))[0].name, '가온 01');
+    assert.equal((await filter('sort=oldest&limit=1'))[0].name, '마루 15');
+    assert.equal((await filter('sort=oldest&offset=29'))[0].last_consulted_at, null);
+    await request('GET', '/api/customers?inactiveDays=-1', 400, demo);
+    await request('GET', '/api/customers?sort=invalid', 400, demo);
+    assert.deepEqual(await request('GET', '/api/contract-products', 200, owner), []);
+    assert.deepEqual(await request('GET', '/api/contract-products', 200, other), []);
+    assert.equal((await request('GET', '/api/contract-products', 200, demo)).length, 3);
+    const [customer] = await filter('q=가온 21&contract=cancelled&product=건강보험');
+    await request('POST', '/api/customers/' + customer.id + '/contracts', 201, demo, { product: '가상 추가 상품' });
+    assert.equal((await filter('q=가온 21&contract=active&product=건강보험')).length, 0);
+    assert.equal((await filter('q=가온 21&contract=active&product=가상 추가 상품&consent=consented')).length, 1);
+  });
+
   await request('DELETE', '/api/demo', 204, demo);
   await request('GET', '/api/customers', 403, demo);
   assert.equal((await list(owner))[0].id, real.id);
