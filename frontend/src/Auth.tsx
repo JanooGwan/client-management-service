@@ -1,3 +1,4 @@
+import { EmailDialog } from "./AccountEmail";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -52,6 +53,7 @@ export default function Auth() {
     [show, setShow] = useState(false),
     [email, setEmail] = useState(""),
     [pass, setPass] = useState("");
+  const [reset, setReset] = useState(false);
   const [remember, setRemember] = useState(false);
   const [notice, setNotice] = useState("");
   const { run, error, busy, clearError } = useAction();
@@ -136,6 +138,17 @@ export default function Auth() {
               <ArrowRight size={18} />
             </button>
           </form>
+          {!register && <button className="forgot" disabled={busy} onClick={() => setReset(true)}>
+            비밀번호를 잊으셨나요?
+          </button>}
+          {reset && <EmailDialog address={email} reset close={() => setReset(false)} done={address => {
+            setReset(false);
+            setEmail(address);
+            setPass("");
+            setShow(false);
+            clearError();
+            setNotice("비밀번호를 변경했어요. 새 비밀번호로 로그인하세요.");
+          }} />}
           <div className="auth-switch">
             {register ? "이미 계정이 있으신가요?" : "처음 사용하시나요?"}{" "}
             <button

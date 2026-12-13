@@ -1,3 +1,4 @@
+import { AccountEmail } from "./AccountEmail";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Check } from "lucide-react";
 import PushSettings from "./PushSettings";
@@ -94,6 +95,7 @@ export default function Home({ user }: { user: Session }) {
         <h1>{date.format(new Date())}</h1>
         <a href="#customers">고객 수첩 <ArrowUpRight size={18} /></a>
       </div>
+      {!inDemo() && <AccountEmail email={user.email} />}
       <div className="home-panels">
         <DailyList key={day} day={day} version={version} refresh={refresh} />
         <DailyList version={version} refresh={refresh} />

@@ -864,3 +864,28 @@ dialog::backdrop {
   margin: 0;
   accent-color: var(--forest);
 }
+.auth-inner .forgot {
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--forest);
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.auth-inner .forgot + .auth-switch { margin-top: 8px; }
+.email-form, .auth-inner .email-form {
+  margin: 0;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.email-form input { font-size: 16px; }
+.email-form p { margin: 0; line-height: 1.55; }
+.email-form button, .email-status button { min-height: 44px; }
+.email-status {
+  margin: 0 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
