@@ -332,6 +332,7 @@ function Detail({
     "/api/customers/" + encodeURIComponent(id),
     common.version,
   );
+  const [showBrief, toggleBrief] = useState(false);
   const [kind, setKind] = useState<Kind | "messaging" | "timeline">("tasks");
   return (
     <>
@@ -404,7 +405,7 @@ function Detail({
             </button>
           </div>
           {kind === "timeline" ? (
-            <Timeline customer={customer} {...common} />
+            <Timeline customer={customer} showBrief={showBrief} toggle={toggleBrief} {...common} />
           ) : kind === "messaging" ? (
             <CustomerMessaging
               customer={customer}
