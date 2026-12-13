@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -18,6 +18,7 @@ import {
   dateTime,
   labels,
   LIMIT,
+  localInput,
   paged,
   useRead,
   type Customer,
@@ -71,6 +72,7 @@ function Customers({
   page: number;
   setPage: (p: number) => void;
 }) {
+  const title = useRef<HTMLHeadingElement>(null);
   const [comparing, setComparing] = useState(false);
   const [importing, setImporting] = useState(false);
   const { data, error } = useRead<Customer[]>(
@@ -82,19 +84,20 @@ function Customers({
   const showAddInHeader = !data || data.length > 2;
   return (
     <>
-      <div className="directory-layout">
-        <section className="customer-book" aria-labelledby="customer-title">
-          <div className="book-heading">
-            <h1 id="customer-title">고객 수첩</h1>
-            <div className="book-tools">
-              <button onClick={() => setComparing(true)}>계약 명단 대조</button>
-              {!firstVisit && <>
-              <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>
-              {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}
-              </>}
-            </div>
+      <section className="directory-layout" aria-labelledby="customer-title">
+        <div className="book-heading">
+          <h1 id="customer-title" ref={title} tabIndex={-1}>고객 수첩</h1>
+          <div className="book-tools">
+            <button onClick={() => setComparing(true)}>계약 명단 대조</button>
+            {!firstVisit && <>
+            <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>
+            {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}
+            </>}
           </div>
-          {!firstVisit && <SearchBox value={q} change={search} />}
+        </div>
+        {!firstVisit && <SearchBox value={q} change={search} />}
+        <DirectoryAgenda version={version} />
+        <div className="book-results">
           {!data ? <Status error={error} retry={refresh} /> : (
             <>
               {!data.length && !firstVisit && (
@@ -107,15 +110,21 @@ function Customers({
               )}
               <div className="contact-cards">
                 {data.slice(0, LIMIT).map(c => (
-                  <a className="contact-card" key={c.id} href={"#customer/" + c.id}>
-                    <strong>{c.name}</strong>
-                    <div className="card-contact">
-                      {c.phone && <span>{c.phone}</span>}
-                      {c.email && <span>{c.email}</span>}
-                      {!c.phone && !c.email && <span>연락처 미등록</span>}
-                    </div>
-                    <ArrowUpRight size={18} aria-hidden="true" />
-                  </a>
+                  <article key={c.id} className="book-contact">
+                    <a className="contact-card" href={"#customer/" + c.id}>
+                      <strong>{c.name}</strong>
+                      <div className="card-contact">
+                        {c.phone && <span>{c.phone}</span>}
+                        {c.email && <span>{c.email}</span>}
+                        {!c.phone && !c.email && <span>연락처 미등록</span>}
+                      </div>
+                      <ArrowUpRight size={18} aria-hidden="true" />
+                    </a>
+                    <button className="quick-note" aria-label={c.name + " 상담 메모 추가"}
+                      onClick={() => edit({ kind: "notes", customer: c })}>
+                      <NotebookText size={16} /> 메모
+                    </button>
+                  </article>
                 ))}
                 {!showAddInHeader && <button className={firstVisit ? "book-entry" : "contact-add"} onClick={addCustomer}>
                   <Plus size={24} />{firstVisit ? "첫 고객 추가" : "고객 추가"}
@@ -124,12 +133,15 @@ function Customers({
                   <ContactRound size={24} />연락처 가져오기
                 </button>}
               </div>
-              <Pages page={page} more={data.length > LIMIT} change={setPage} />
+              <Pages page={page} more={data.length > LIMIT} change={next => {
+                setPage(next);
+                title.current?.focus({ preventScroll: true });
+                title.current?.scrollIntoView({ block: "start" });
+              }} />
             </>
           )}
-        </section>
-        <DirectoryAgenda version={version} />
-      </div>
+        </div>
+      </section>
       {comparing && <Reconcile close={() => setComparing(false)} done={message => {
         setComparing(false);
         imported(message);
@@ -217,6 +229,12 @@ function Records({
                   }}
                 />
               </label>
+              <button onClick={() => {
+                const today = localInput().slice(0, 10);
+                setFrom(today);
+                setTo(today);
+                setPage(0);
+              }}>오늘</button>
               <button onClick={resetPeriod}>전체 기간</button>
             </div>
           )}
@@ -426,6 +444,11 @@ export default function Workspace({ route }: { route: string }) {
     [q, setQ] = useState(""),
     [page, setPage] = useState(0),
     [notice, setNotice] = useState("");
+  const deleted = useRef(false);
+  useEffect(() => {
+    setNotice(deleted.current ? "삭제했습니다." : "");
+    deleted.current = false;
+  }, [route]);
   const refresh = () => setVersion((v) => v + 1);
   const common = {
     version,
@@ -476,8 +499,14 @@ export default function Workspace({ route }: { route: string }) {
           done={(removed) => {
             setNotice(editor.remove ? "삭제했습니다." : "저장했습니다.");
             edit(null);
+            if (!id && editor.kind === "notes") {
+              // A quick note doesn't change the directory. Keep the current card in view.
+              setNotice(`${editor.customer?.name} 고객의 상담 메모를 저장했습니다.`);
+              return;
+            }
             refresh();
             if (removed) {
+              deleted.current = true;
               location.hash = "customers";
               setPage(0);
             }

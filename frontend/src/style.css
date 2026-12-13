@@ -558,15 +558,21 @@ footer .brand {
   margin-top: 5px;
 }
 .tick {
-  width: 20px;
-  height: 20px;
-  margin: 2px 7px 0 0;
+  width: 44px;
+  height: 44px;
   padding: 0;
+  border: 0;
+  flex: none;
+  position: relative;
+}
+.tick::before {
+  content: "";
+  position: absolute;
+  inset: 11px;
   border: 1px solid #777e70;
   border-radius: 5px;
-  flex: none;
 }
-.checked {
+.tick.checked {
   background: #dbe6d4;
 }
 .completed {
@@ -803,10 +809,26 @@ dialog::backdrop {
 .connection .online {
   background: #5e7954;
 }
-@media (max-width: 760px) {
-  .record .icon,
-  .row-actions .icon {
-    min-width: 40px;
-    min-height: 40px;
+.signed-in :is(button, summary, .back, .call-customer, .profile-email, .record-text a, .choices label, .import-name) {
+  min-height: 44px;
+}
+.signed-in :is(button.icon, .notice button, .pager button, .search button) {
+  min-width: 44px;
+  flex-shrink: 0;
+}
+.notice { padding-block: 4px; }
+.notice button { font-size: 22px; }
+.back { font-size: 15px; margin-bottom: 6px; }
+.record-text a, .profile-email { max-width: 100%; overflow-wrap: anywhere; }
+.signed-in .section-head { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .record { padding-inline: 0; }
+  .record:has(.record-text a) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
   }
+  .record .record-text:has(a) { grid-column: 2 / -1; }
+  .record:has(.record-text a) .icon:first-of-type { grid-column: 3; }
+  .record:has(.record-text a) .icon:last-of-type { grid-column: 4; }
+  .record:has(.record-text a) .icon { grid-row: 2; }
 }
