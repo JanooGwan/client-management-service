@@ -2,10 +2,21 @@ name: Meetly
 options:
   deploymentTarget:
     iOS: '16.4'
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk.git
+    exactVersion: "11.15.0"
 targets:
   Meetly:
     type: application
     platform: iOS
+    dependencies:
+      - package: Firebase
+        product: FirebaseMessaging
+    entitlements:
+      path: Meetly/Meetly.entitlements
+      properties:
+        aps-environment: development
     sources:
       - Meetly
       - path: ../shared/contact-picker.js
@@ -18,5 +29,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        CURRENT_PROJECT_VERSION: 1
-        MARKETING_VERSION: '0.1'
+        INFOPLIST_KEY_FirebaseMessagingAutoInitEnabled: NO
+        INFOPLIST_KEY_FirebaseAppDelegateProxyEnabled: NO
+        CURRENT_PROJECT_VERSION: 2
+        MARKETING_VERSION: '0.2'
