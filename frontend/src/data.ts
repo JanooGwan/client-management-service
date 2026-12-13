@@ -22,6 +22,7 @@ export const labels = { tasks: "할 일", notes: "상담 메모", events: "일�
 export interface Session {
   email: string;
   token: string;
+  loginId?: string | null;
 }
 const key = "folio-session";
 export function current(): Session | null {
@@ -39,6 +40,52 @@ export function session(value: Session | null) {
   else sessionStorage.removeItem(key);
   window.dispatchEvent(new Event("folio-session"));
 }
+const remembered = "meetly-remembered";
+export function markLogin(id?: string | null) {
+  try {
+    if (id) localStorage.setItem(remembered, id);
+    else localStorage.removeItem(remembered);
+  } catch { /* Storage disabled. The current tab can still refresh. */ }
+}
+if (typeof window !== "undefined") window.addEventListener("storage", event => {
+  const id = current()?.loginId;
+  if (event.key === remembered && id && event.newValue !== id) session(null);
+});
+
+let pending: Promise<void> | undefined;
+async function renew(previous: Session | null) {
+  const run = async () => {
+    if (previous?.token !== current()?.token) return;
+    const response = await fetch("/auth/refresh", {
+      method: "POST",
+      headers: { "X-Meetly-Refresh": previous?.loginId || "restore" },
+    });
+    if (previous?.token !== current()?.token) return;
+    if (response.status === 401) {
+      if (previous) session(null);
+      return;
+    }
+    if (!response.ok) throw new Error("로그인을 갱신할 수 없습니다. 잠시 후 다시 시도하세요.");
+    const next: Session = await response.json();
+    if (previous?.token !== current()?.token || (previous && previous.loginId !== next.loginId)) return;
+    const demoId = previous?.token.split(".")[1];
+    if (demoId) next.token += "." + demoId;
+    session(next);
+  };
+  pending ??= (async () => {
+    if (navigator.locks) await navigator.locks.request("meetly-refresh", run);
+    else await run();
+  })()
+    .finally(() => { pending = undefined; });
+  return pending;
+}
+
+export async function restoreLogin() {
+  try {
+    if (!current() && localStorage.getItem(remembered)) await renew(null);
+  } catch { /* On a network error, keep the saved login for the next visit. */ }
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -54,7 +101,8 @@ export async function api<T>(
   data?: object,
 ): Promise<T> {
   const headers: Record<string, string> = {};
-  const token = current()?.token;
+  const before = current();
+  const token = before?.token;
   if (token) headers.Authorization = "Bearer " + token;
   if (data) headers["Content-Type"] = "application/json";
   let res: Response;
@@ -62,6 +110,15 @@ export async function api<T>(
     res = await fetch(path, { method, headers, body: JSON.stringify(data) });
   } catch {
     throw new Error("연결할 수 없습니다. 네트워크를 확인하세요.");
+  }
+  if (res.status === 401 && before?.loginId && (path.startsWith("/api/") || path === "/auth/logout")) {
+    await renew(before);
+    const next = current();
+    if (next?.loginId === before.loginId && next.token !== token &&
+        next.token.split(".")[1] === token?.split(".")[1]) {
+      headers.Authorization = "Bearer " + next.token;
+      res = await fetch(path, { method, headers, body: JSON.stringify(data) });
+    }
   }
   if (!res.ok) {
     if (

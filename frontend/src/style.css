@@ -850,3 +850,17 @@ dialog::backdrop {
   .record:has(.record-text a) .icon:last-of-type { grid-column: 4; }
   .record:has(.record-text a) .icon { grid-row: 2; }
 }
+
+.remember-login {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  cursor: pointer;
+}
+.remember-login input {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: var(--forest);
+}
