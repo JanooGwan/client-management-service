@@ -829,5 +829,6 @@ dialog::backdrop {
   }
   .record .record-text:has(a) { grid-column: 2 / -1; }
   .record:has(.record-text a) .icon:first-of-type { grid-column: 3; }
+  .record:has(.record-text a) .icon:last-of-type { grid-column: 4; }
   .record:has(.record-text a) .icon { grid-row: 2; }
 }

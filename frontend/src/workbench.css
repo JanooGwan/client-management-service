@@ -237,3 +237,64 @@ body:has(.signed-in) {
   .contact-card > svg { display: block; }
   .contact-add { flex-direction: row; }
 }
+
+.signed-in .account .type-toggle {
+  width: auto;
+  white-space: nowrap;
+  font-size: 15px;
+  padding-inline: 14px;
+  background: #fffaf3;
+  color: var(--ink);
+}
+.signed-in .type-toggle[aria-pressed="true"] {
+  background: var(--forest);
+  color: white;
+}
+.large-type { font-size: 19px; }
+.large-type :is(input, textarea, select, .record-text p, .card-contact, .desk-agenda h2) { font-size: 19px; }
+.large-type :is(label, small, .back, .card-contact span + span, .book-tools button, .quick-note,
+  .contract-status, .settings-empty, .notice, .record-text a, .tabs button, .calendar-days,
+  .desk-agenda time, .desk-agenda > p, .monthly-when, .monthly-state, .monthly-help) { font-size: 17px; }
+.large-type .contact-card strong { font-size: clamp(24px, 2.3vw, 32px); padding-right: 74px; }
+.large-type .contact-card { grid-template-columns: minmax(0, 1fr); }
+.large-type .contact-card > svg { display: none; }
+.large-type .actions { flex-wrap: wrap; }
+.large-type .profile-actions button { white-space: normal; }
+@media (min-width: 521px) and (max-width: 850px) {
+  .large-type .quick-note svg { display: none; }
+  .large-type .contact-card strong { padding-right: 48px; }
+}
+@media (max-width: 520px) {
+  .large-type .contact-cards { grid-template-columns: 1fr; }
+  .large-type .messaging .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .large-type .desk-agenda:has(> p) { display: block; }
+  .large-type .desk-agenda > p { padding-bottom: 10px; }
+  .large-type .book-tools button svg { display: none; }
+  .large-type .desk-agenda h2 a { font-size: 18px; }
+}
+@media (max-width: 380px) {
+  .signed-in .mast > a { padding-inline: 10px; }
+  .signed-in .account { gap: 6px; }
+  .signed-in .mast { gap: 6px; }
+  .large-type .page-heading button { padding-inline: 12px; }
+  .large-type .book-tools button { white-space: nowrap; }
+  .large-type .workspace-nav a { font-size: 17px; }
+}
+
+@media (max-width: 480px) {
+  .signed-in .monthly-pair { grid-template-columns: minmax(0, 1fr); }
+  .signed-in dialog { padding: 16px; }
+  .signed-in .dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .signed-in .dates label { width: 100%; grid-column: 1 / -1; }
+  .signed-in .dates input { min-height: 44px; }
+  .signed-in input[type="datetime-local"] { padding-inline: 5px; font-size: 16px; }
+}
+
+.signed-in .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-block: 24px;
+  text-align: center;
+}

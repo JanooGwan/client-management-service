@@ -57,7 +57,23 @@ function MessageLink({ active }: { active: boolean }) {
     </a>
   );
 }
+const typeKey = "meetly-large-type";
 function App() {
+  const [large, setLarge] = useState(() => {
+    try {
+      return localStorage.getItem(typeKey) === "true";
+    } catch {
+      return false;
+    }
+  });
+  function toggleType() {
+    setLarge(!large);
+    try {
+      localStorage.setItem(typeKey, String(!large));
+    } catch {
+      // Storage may be unavailable in a private browser. Keep the live setting.
+    }
+  }
   const [user, setUser] = useState(current),
     [route, setRoute] = useState(location.hash.slice(1) || "customers");
   const action = useAction();
@@ -75,7 +91,7 @@ function App() {
     };
   }, []);
   return (
-    <div className={user ? "shell signed-in" : "shell"}>
+    <div className={user ? `shell signed-in${large ? " large-type" : ""}` : "shell"}>
       <header className="mast">
         <a href="#customers" aria-label="Meetly 홈">
           <Brand />
@@ -85,6 +101,9 @@ function App() {
         {user && (
           <div className="account">
             <span>{user.email}</span>
+            <button className="type-toggle" aria-pressed={large} onClick={toggleType}>
+              큰 글씨
+            </button>
             <button
               aria-label="로그아웃"
               title="로그아웃"
