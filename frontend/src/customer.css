@@ -144,3 +144,28 @@
 .roster label, .roster input, .roster textarea { min-width: 0; max-width: 100%; }
 .roster .import-choices li { overflow-wrap: anywhere; line-height: 1.55; }
 .roster .import-choices li > :is(span, small) { padding-left: 27px; }
+
+.timeline { max-width: 48rem; }
+.timeline ol { list-style: none; padding: 0 0 0 6px; }
+.timeline li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  padding: 0 0 26px 22px;
+  border-left: 1px solid var(--line);
+}
+.timeline li::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  background: var(--forest);
+  border-radius: 50%;
+}
+.timeline li > div { min-width: 0; }
+.timeline li small { display: block; margin: 5px 0; }
+.timeline li p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }

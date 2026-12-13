@@ -28,6 +28,7 @@ import Editor, { type Edit } from "./Editor";
 import { Empty, Pages, SearchBox, Status, useAction } from "./ui";
 
 import DirectoryAgenda from "./DirectoryAgenda";
+import Timeline from "./Timeline";
 import Reconcile from "./Reconcile";
 import ContactImport from "./ContactImport";
 import CustomerMessaging from "./CustomerMessaging";
@@ -331,7 +332,7 @@ function Detail({
     "/api/customers/" + encodeURIComponent(id),
     common.version,
   );
-  const [kind, setKind] = useState<Kind | "messaging">("tasks");
+  const [kind, setKind] = useState<Kind | "messaging" | "timeline">("tasks");
   return (
     <>
       <a className="back" href="#customers">
@@ -398,8 +399,13 @@ function Detail({
               <FileText size={17} />
               계약·수신 동의
             </button>
+            <button aria-pressed={kind === "timeline"} onClick={() => setKind("timeline")}>
+              <NotebookText size={17} /> 타임라인
+            </button>
           </div>
-          {kind === "messaging" ? (
+          {kind === "timeline" ? (
+            <Timeline customer={customer} {...common} />
+          ) : kind === "messaging" ? (
             <CustomerMessaging
               customer={customer}
               refreshCustomer={common.refresh}
