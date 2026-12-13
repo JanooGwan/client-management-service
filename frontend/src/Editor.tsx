@@ -1,3 +1,4 @@
+import { displayPhone } from "./phone";
 import { useState } from "react";
 import {
   api,
@@ -67,7 +68,7 @@ function Picker({
                   checked={chosen === c.id}
                   onChange={() => choose(c.id)}
                 />
-                {c.name} <small>{c.phone}</small>
+                {c.name} <small>{c.phone && displayPhone(c.phone)}</small>
               </label>
             ))}
             {!data.length && (
@@ -220,7 +221,7 @@ export default function Editor({ edit, close, done }: Props) {
             {kind === "notes" ? (
               <>
                 {customer && (
-                  <p className="note-owner">{customer.name} {customer.phone}</p>
+                  <p className="note-owner">{customer.name} {customer.phone && displayPhone(customer.phone)}</p>
                 )}
                 <label>
                   상담 일시
