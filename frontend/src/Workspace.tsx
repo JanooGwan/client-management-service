@@ -83,19 +83,20 @@ function Customers({
   const showAddInHeader = !data || data.length > 2;
   return (
     <>
-      <div className="directory-layout">
-        <section className="customer-book" aria-labelledby="customer-title">
-          <div className="book-heading">
-            <h1 id="customer-title" ref={title} tabIndex={-1}>고객 수첩</h1>
-            <div className="book-tools">
-              <button onClick={() => setComparing(true)}>계약 명단 대조</button>
-              {!firstVisit && <>
-              <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>
-              {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}
-              </>}
-            </div>
+      <section className="directory-layout" aria-labelledby="customer-title">
+        <div className="book-heading">
+          <h1 id="customer-title" ref={title} tabIndex={-1}>고객 수첩</h1>
+          <div className="book-tools">
+            <button onClick={() => setComparing(true)}>계약 명단 대조</button>
+            {!firstVisit && <>
+            <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>
+            {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}
+            </>}
           </div>
-          {!firstVisit && <SearchBox value={q} change={search} />}
+        </div>
+        {!firstVisit && <SearchBox value={q} change={search} />}
+        <DirectoryAgenda version={version} />
+        <div className="book-results">
           {!data ? <Status error={error} retry={refresh} /> : (
             <>
               {!data.length && !firstVisit && (
@@ -132,9 +133,8 @@ function Customers({
               }} />
             </>
           )}
-        </section>
-        <DirectoryAgenda version={version} />
-      </div>
+        </div>
+      </section>
       {comparing && <Reconcile close={() => setComparing(false)} done={message => {
         setComparing(false);
         imported(message);

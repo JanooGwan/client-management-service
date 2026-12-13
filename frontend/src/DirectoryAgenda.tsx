@@ -9,6 +9,7 @@ const timeLabel = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2
 
 export default function DirectoryAgenda({ version }: { version: number }) {
   const [now, setNow] = useState(() => new Date());
+  const [expanded, setExpanded] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60000);
@@ -39,12 +40,19 @@ export default function DirectoryAgenda({ version }: { version: number }) {
       <section className="desk-agenda">
         <h2><a href="#events">오늘부터의 일정 <ArrowUpRight size={18} /></a></h2>
         {!data ? <Status error={error} retry={() => setRetry(n => n + 1)} /> : data.length ? (
-          <ul>{data.map(item => (
+          <>
+          <ul className={expanded ? "expanded" : ""}>{data.map(item => (
             <li key={item.id}>
               <time dateTime={item.starts_at}>{dateLabel.format(new Date(item.starts_at!))} · {timeLabel.format(new Date(item.starts_at!))}</time>
               <a href={"#customer/" + item.customer_id}>{item.title}<small>{item.customer_name}</small></a>
             </li>
           ))}</ul>
+          {data.length > 1 && (
+            <button className="agenda-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              {expanded ? "접기" : `일정 ${data.length - 1}건 더 보기`}
+            </button>
+          )}
+          </>
         ) : <p>등록된 일정이 없습니다.</p>}
       </section>
     </aside>
