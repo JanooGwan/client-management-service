@@ -76,6 +76,10 @@ test('PostgreSQL API 통합 검증', async t => {
     await request('GET', timeline, 404, other);
     await request('POST', base + '/notes', 201, owner, note);
     await request('POST', base + '/events', 201, owner, { ...event, starts_at: '2090-11-23T09:00:00Z', ends_at: '2090-11-23T10:00:00Z' });
+    const upcoming = base + '/events?from=2090-11-23T09:00:00Z';
+    assert.equal((await request('GET', upcoming, 200, owner)).length, 1);
+    await request('GET', upcoming, 404, other);
+    assert.deepEqual(await request('GET', base + '/events?from=2091-01-01T00:00:00Z', 200, owner), []);
     await request('POST', base + '/tasks', 201, owner, task);
     assert.deepEqual(await request('GET', path + '/timeline', 200, owner), []);
     const items = await request('GET', timeline + '?limit=2', 200, owner);
