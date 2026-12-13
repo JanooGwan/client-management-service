@@ -28,6 +28,7 @@ import Editor, { type Edit } from "./Editor";
 import { Empty, Pages, SearchBox, Status, useAction } from "./ui";
 
 import DirectoryAgenda from "./DirectoryAgenda";
+import Reconcile from "./Reconcile";
 import ContactImport from "./ContactImport";
 import CustomerMessaging from "./CustomerMessaging";
 import "./customer.css";
@@ -69,6 +70,7 @@ function Customers({
   page: number;
   setPage: (p: number) => void;
 }) {
+  const [comparing, setComparing] = useState(false);
   const [importing, setImporting] = useState(false);
   const { data, error } = useRead<Customer[]>(
     paged("/api/customers?q=" + encodeURIComponent(q), page),
@@ -83,10 +85,13 @@ function Customers({
         <section className="customer-book" aria-labelledby="customer-title">
           <div className="book-heading">
             <h1 id="customer-title">고객 수첩</h1>
-            {!firstVisit && <div className="book-tools">
+            <div className="book-tools">
+              <button onClick={() => setComparing(true)}>계약 명단 대조</button>
+              {!firstVisit && <>
               <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>
               {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}
-            </div>}
+              </>}
+            </div>
           </div>
           {!firstVisit && <SearchBox value={q} change={search} />}
           {!data ? <Status error={error} retry={refresh} /> : (
@@ -124,6 +129,10 @@ function Customers({
         </section>
         <DirectoryAgenda version={version} />
       </div>
+      {comparing && <Reconcile close={() => setComparing(false)} done={message => {
+        setComparing(false);
+        imported(message);
+      }} />}
       {importing && (
         <ContactImport
           close={() => setImporting(false)}

@@ -141,3 +141,6 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.roster label, .roster input, .roster textarea { min-width: 0; max-width: 100%; }
+.roster .import-choices li { overflow-wrap: anywhere; line-height: 1.55; }
+.roster .import-choices li > :is(span, small) { padding-left: 27px; }
