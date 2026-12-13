@@ -33,7 +33,12 @@ if [[ ${MEETLY_VERIFY_FIXTURE:-} == synthetic ]]; then
   docker exec -i "$db" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d restore_check <<'SQL'
 DO $$
 BEGIN
+  IF EXISTS (SELECT FROM remembered_logins) OR EXISTS (SELECT FROM email_codes)
+      OR EXISTS (SELECT FROM push_devices) OR EXISTS (SELECT FROM push_deliveries) THEN
+    RAISE EXCEPTION 'Unexpected temporary credentials in backup';
+  END IF;
   IF (SELECT count(*) FROM accounts a JOIN customers c ON c.account_id=a.id
+      JOIN message_templates m ON m.account_id=a.id AND m.body='{고객명}님'
       JOIN notes n ON (n.account_id,n.customer_id)=(a.id,c.id)
       JOIN customer_contracts k ON (k.account_id,k.customer_id)=(a.id,c.id)
       WHERE a.email='backup-test@example.invalid' AND c.name='가상 복원'

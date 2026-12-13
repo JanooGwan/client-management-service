@@ -19,7 +19,12 @@ for file in ../../backend/migrations/*.sql; do
 done
 sql <<'SQL'
 INSERT INTO accounts(email,password_hash) VALUES ('backup-test@example.invalid','synthetic');
-INSERT INTO sessions SELECT 'fixture',id,now()+interval '1 hour' FROM accounts;
+INSERT INTO remembered_logins(account_id,secret_hash) SELECT id,'synthetic' FROM accounts;
+INSERT INTO sessions(token_hash,account_id,expires_at,login_id)
+  SELECT 'fixture',account_id,now()+interval '1 hour',id FROM remembered_logins;
+INSERT INTO email_codes(account_id,purpose,code_hash) SELECT id,'verify','synthetic' FROM accounts;
+INSERT INTO push_devices(session_hash,token_hash,encrypted_token) VALUES ('fixture','synthetic','synthetic');
+INSERT INTO message_templates(account_id,purpose,name,body) SELECT id,'notice','가상 안내','{고객명}님' FROM accounts;
 INSERT INTO customers(account_id,name) SELECT id,'가상 복원' FROM accounts;
 INSERT INTO notes(account_id,customer_id,body,consulted_at) SELECT account_id,id,'합성 메모',now() FROM customers;
 INSERT INTO customer_contracts(account_id,customer_id,product) SELECT account_id,id,'가상 계약' FROM customers;
