@@ -31,6 +31,11 @@ class EnvironmentTest(unittest.TestCase):
                     self.assertEqual(env.stat().st_mode & 0o777, 0o600)
                     raise RuntimeError("simulated compose failure")
                 self.assertFalse(env.exists())
+                before = cipher.read_bytes()
+                for forbidden in [cipher, root / "env.key"]:
+                    with self.assertRaises(ValueError):
+                        secrets.seal(forbidden, False)
+                    self.assertEqual(cipher.read_bytes(), before)
                 rotated = root / "new"
                 rotated.write_text("MODE=updated\n")
                 rotated.chmod(0o600)

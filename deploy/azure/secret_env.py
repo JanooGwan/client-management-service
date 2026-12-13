@@ -44,6 +44,8 @@ def seal(source, activate):
                 raise ValueError("Initial activation requires prod.env and no previous ciphertext")
         elif not env.is_symlink() or env.readlink() != RUNTIME / "prod.env":
             raise ValueError("Activate encryption before rotating")
+        elif source.samefile(key) or source.samefile(cipher):
+            raise ValueError("Rotation requires a separate new environment file")
         if not key.exists() and activate:
             subprocess.run(["age-keygen", "-o", key], check=True, stderr=subprocess.DEVNULL)
         if key.is_symlink() or key.stat().st_uid != os.geteuid() or key.stat().st_mode & 0o077:
