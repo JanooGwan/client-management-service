@@ -185,3 +185,32 @@
 .consultation-brief article { margin: 14px 0; }
 .consultation-brief button { margin-top: 10px; }
 .consultation-brief small { display: block; color: #635c52; }
+
+.phone-field {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.phone-field legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.large-type .phone-field legend { font-size: 17px; }
+.phone-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) auto minmax(0, 4fr) auto minmax(0, 4fr);
+  align-items: center;
+  gap: 8px;
+}
+.phone-parts input {
+  padding-inline: 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.phone-parts input:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 1px;
+}

@@ -10,6 +10,7 @@ import {
   type Customer,
   type RecordItem,
 } from "./data";
+import PhoneField from "./PhoneField";
 import { Modal, Pages, SearchBox, Status, useAction } from "./ui";
 
 export type Edit = {
@@ -200,15 +201,7 @@ export default function Editor({ edit, close, done }: Props) {
                 autoFocus
               />
             </label>
-            <label>
-              전화번호
-              <input
-                name="phone"
-                type="tel"
-                maxLength={40}
-                defaultValue={customer?.phone || ""}
-              />
-            </label>
+            <PhoneField initial={customer?.phone ?? ""} />
             <label>
               이메일
               <input
