@@ -6,11 +6,17 @@ import type pg from 'pg';
 import { z } from 'zod';
 
 const deriveKey = promisify(scrypt);
-const credentials = z.strictObject({
+export const credentials = z.strictObject({
   email: z.email().max(254).transform(value => value.toLowerCase()),
   password: z.string().min(8).max(128)
 });
 const login = credentials.extend({ remember: z.boolean().optional() });
+
+export async function passwordHash(password: string) {
+  const salt = randomBytes(16).toString('hex');
+  const key = await deriveKey(password, salt, 64) as Buffer;
+  return salt + ':' + key.toString('hex');
+}
 
 declare module 'fastify' {
   interface FastifyRequest { accountId: string; ownerId: string; sessionHash: string }
@@ -45,11 +51,9 @@ export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
   const limited = { config: { rateLimit: { max: 15, timeWindow: '1 minute' } } };
   app.post('/auth/register', limited, async (req, reply) => {
     const { email, password } = credentials.parse(req.body);
-    const salt = randomBytes(16).toString('hex');
-    const key = await deriveKey(password, salt, 64) as Buffer;
     const result = await pool.query(
       'INSERT INTO accounts (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id, email',
-      [email, salt + ':' + key.toString('hex')]
+      [email, await passwordHash(password)]
     );
     if (!result.rowCount) return reply.code(409).send({ error: '이미 등록된 계정입니다.' });
     return reply.code(201).send(result.rows[0]);
