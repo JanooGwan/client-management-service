@@ -1,7 +1,8 @@
+import Home from "./Home";
 import { Demo } from "./Demo";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarDays, LogOut, MessageSquare, UsersRound } from "lucide-react";
+import { CalendarDays, House, LogOut, MessageSquare, UsersRound } from "lucide-react";
 import Auth from "./Auth";
 import Messaging from "./Messaging";
 import Workspace from "./Workspace";
@@ -76,12 +77,12 @@ function App() {
     }
   }
   const [user, setUser] = useState(current),
-    [route, setRoute] = useState(location.hash.slice(1) || "customers");
+    [route, setRoute] = useState(location.hash.slice(1) || "home");
   const action = useAction();
   useEffect(() => {
     const sync = () => setUser(current());
     const move = () => {
-      setRoute(location.hash.slice(1) || "customers");
+      setRoute(location.hash.slice(1) || "home");
       window.scrollTo(0, 0);
     };
     window.addEventListener("folio-session", sync);
@@ -94,7 +95,7 @@ function App() {
   return (
     <div className={user ? `shell signed-in${large ? " large-type" : ""}` : "shell"}>
       <header className="mast">
-        <a href="#customers" aria-label="Meetly 홈">
+        <a href="#home" aria-label="Meetly 홈">
           <Brand />
         </a>
         <span className="mast-divider" />
@@ -113,7 +114,7 @@ function App() {
                 void action.run(async () => {
                   await api("/auth/logout", "POST");
                   session(null);
-                  location.hash = "customers";
+                  location.hash = "home";
                 })
               }
             >
@@ -122,15 +123,17 @@ function App() {
           </div>
         )}
       </header>
-      {user?.token.includes(".") && <Demo key={user.token} user={user} />}
+      {user && user.token.includes(".") && <Demo key={user.token} user={user} />}
       {action.error && <p role="alert">{action.error}</p>}
-      {user && !user.token.includes(".") && route === "customers" && <Demo key={user.token} user={user} />}
       {user && (
         <nav className="workspace-nav" aria-label="주 메뉴">
+          <a href="#home" aria-current={route === "home" ? "page" : undefined}>
+            <House /> 홈
+          </a>
           <a
             href="#customers"
             aria-current={
-              route !== "events" &&
+              route !== "home" && route !== "events" &&
               route !== "messages" &&
               route !== "monthly"
                 ? "page"
@@ -154,7 +157,7 @@ function App() {
         </nav>
       )}
       {user ? (
-        route === "messages" || route === "monthly" ? (
+        route === "home" ? <Home key={user.token} user={user} /> : route === "messages" || route === "monthly" ? (
           <Messaging
             key={user.token + route}
             initialMonthly={route === "monthly"}

@@ -5,7 +5,7 @@ import { Empty, Modal, Status, useAction } from "./ui";
 import "./monthly-messages.css";
 
 const schedulesPath = "/api/monthly-schedules";
-const stateLabels = {
+export const stateLabels = {
   awaiting_approval: "문구 승인 대기",
   approved: "문구 승인됨",
   reminder: "발송 알림 도착",
@@ -17,7 +17,7 @@ const stateLabels = {
 
 type Mode = "reminder" | "automatic";
 type Purpose = "notice" | "promotion";
-type Schedule = {
+export type Schedule = {
   id: string;
   name: string;
   day: number;
@@ -47,7 +47,7 @@ type Sender = {
 };
 type DialogChoice = { kind: "approval" | "send" | "stop"; schedule: Schedule };
 type DialogProps = { close: () => void; done: (message: string) => void };
-const dueFormat = new Intl.DateTimeFormat("ko-KR", {
+export const dueFormat = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
   month: "long",
   day: "numeric",
