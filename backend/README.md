@@ -41,6 +41,10 @@ JSON 본문에는 `Content-Type: application/json`을 사용한다. 가입 후 �
 
 | 경로 | 메서드 | 필드와 동작 |
 | --- | --- | --- |
+| /demo | POST, DELETE | 기본 세션에서 POST로 본인 체험 수첩을 생성하거나 다시 열고 id를 받는다. 체험 세션에서 DELETE로 해당 체험 수첩만 삭제한다. |
+| /open-tasks | GET | 고객명과 미완료 할 일을 등록 시각순으로 조회한다. |
+| /open-tasks/:id/complete | POST | 제목을 유지하고 완료 처리한다. 성공 시 204다. |
+| /contract-products | GET | 해당 수첩의 상품명을 중복 없이 조회한다. |
 | /customers | GET, POST | GET은 q로 이름과 전화번호 일부를 검색한다. 전화번호 검색은 공백·하이픈을 무시한다. POST는 name 필수, phone·email 선택이다. |
 | /customers/:customerId | GET, PUT, DELETE | 고객 상세, 연락처 교체, 고객과 연결된 기록 일괄 삭제 |
 | /customers/:customerId/deletion-preview | GET | 삭제 시점 전에 표시할 notes, tasks, events 건수 |
@@ -48,6 +52,10 @@ JSON 본문에는 `Content-Type: application/json`을 사용한다. 가입 후 �
 | /customers/:customerId/tasks | GET, POST | 미완료 우선. title 필수, completed 기본값 false |
 | /customers/:customerId/events | GET, POST | 시작 시각순. title, starts_at, ends_at 필수 |
 | /events | GET | 모든 고객의 일정을 시작 시각순으로 조회한다. 선택 쿼리 from, to로 범위를 지정한다. 종료가 from 이상이고 시작이 to 미만인 일정을 반환한다. |
+
+체험 요청은 기본 토큰 뒤에 점과 체험 수첩 ID를 붙여 `Authorization: Bearer <token>.<id>`로 보낸다. 서버는 매 요청에서 세션의 소유자와 체험 수첩을 대조한다. 소유자가 다르거나 초기화된 수첩은 403을 반환한다. 이 값은 기본 토큰을 포함하므로 공유하거나 로그에 남기지 않는다. 로그아웃하면 같은 토큰의 일반·체험 접근이 모두 만료된다.
+
+고객 목록은 `last_consulted_at`을 함께 반환한다. `q`와 함께 `contract`(active, cancelled, none), `product`(상품명 일치), `consent`(consented, opted_out, unknown), `inactiveDays`(30, 60, 90, never), `sort`(name, recent, oldest)를 조합한다. 상품과 상태는 동일 계약에서 일치해야 한다. `none`은 계약이 한 건도 없을 때만 해당한다. 마지막 상담은 메모의 상담 일시 기준이며 일수는 24시간 단위다. 메모가 없으면 일수 조건에서 빠지고 상담일 정렬에서 마지막에 온다.
 
 메모·할 일·일정 목록 경로 뒤에 `/:recordId`를 붙이면 GET, PUT, DELETE를 사용할 수 있다. 할 일 완료 예시는 다음과 같다.
 

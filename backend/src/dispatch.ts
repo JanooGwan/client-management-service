@@ -74,7 +74,8 @@ type Db = pg.Pool | pg.PoolClient;
 type Sender = { number: string; brand: string | null; optOutNumber: string | null };
 async function readSender(db: Db, accountId: string): Promise<Sender | undefined> {
   return (await db.query<Sender>(`
-    SELECT number, brand, opt_out_number AS "optOutNumber" FROM messaging_senders WHERE account_id=$1`, [accountId])).rows[0];
+    SELECT number, brand, opt_out_number AS "optOutNumber" FROM messaging_senders WHERE account_id=$1
+      AND EXISTS (SELECT FROM accounts WHERE id=$1 AND demo_owner IS NULL)`, [accountId])).rows[0];
 }
 
 export async function senderStatus(db: Db, accountId: string, transport = configuredTransport()) {

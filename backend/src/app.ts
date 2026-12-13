@@ -1,3 +1,4 @@
+import { demoRoutes } from './demo.ts';
 import { isIP } from 'node:net';
 import { reconcileRoutes } from './reconcile.ts';
 import Fastify from 'fastify';
@@ -16,6 +17,7 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
   if (proxy && !isIP(proxy)) throw new Error('MEETLY_PROXY_IP에는 프록시 IP 하나만 지정하세요.');
   const app = Fastify({ logger: false, bodyLimit: 65536, trustProxy: proxy || false });
   await app.register(rateLimit, { global: false });
+  app.decorateRequest('ownerId', '');
   app.decorateRequest('accountId', '');
   app.addHook('onRequest', async (_req, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -32,7 +34,7 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
     const status = error.statusCode ?? 500;
     if (status >= 500) console.error('API 요청 처리 오류', _req.id);
     return reply.code(status).send({ error: status >= 500 ? '서버 오류가 발생했습니다.' :
-      ({ 401: '로그인이 필요합니다.', 404: '항목을 찾을 수 없습니다.', 429: '잠시 후 다시 시도하세요.' } as Record<number,string>)[status] ?? '요청을 확인하세요.' });
+      ({ 401: '로그인이 필요합니다.', 403: '체험 수첩을 열 수 없습니다. 내 수첩으로 돌아가세요.', 404: '항목을 찾을 수 없습니다.', 429: '잠시 후 다시 시도하세요.' } as Record<number,string>)[status] ?? '요청을 확인하세요.' });
   });
   app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: '경로를 찾을 수 없습니다.' }));
   app.get('/health', async () => {
@@ -42,6 +44,7 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
   authRoutes(app, pool);
   await app.register(async api => {
     api.addHook('preHandler', authenticate(pool));
+    demoRoutes(api, pool);
     customerRoutes(api, pool);
     recordRoutes(api, pool);
     customerMessagingRoutes(api, pool);

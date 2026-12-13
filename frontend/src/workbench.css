@@ -233,7 +233,7 @@ body:has(.signed-in) {
   .book-tools .primary { grid-area: 1 / 2; }
   .book-tools button:not(.primary) { padding-inline: 8px; }
   .book-heading:not(:has(.primary)) h1 { grid-column: 1 / -1; }
-  .book-tools button:only-child { grid-column: 1 / -1; }
+  .book-tools button:only-child:not(.primary) { grid-column: 1 / -1; }
   .contact-cards { grid-template-columns: 1fr; }
   .contact-card, .contact-add { min-height: 104px; }
   .contact-card { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
@@ -300,4 +300,44 @@ body:has(.signed-in) {
   gap: 12px;
   padding-block: 24px;
   text-align: center;
+}
+
+.signed-in:has(> .demo-strip) { grid-template-rows: auto auto 1fr auto; }
+.demo-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 16px;
+  background: #def5f7;
+  border-radius: 20px;
+}
+.demo-strip > :first-child { margin-right: auto; }
+.demo-strip small { display: block; }
+.demo-strip > button { min-height: 44px; border: 0; background: #fffdfa; }
+.demo-strip > button:last-of-type { background: var(--ink); color: white; }
+@media (max-width: 480px) {
+  .demo-strip > button { padding-inline: 10px; flex: 1; }
+  .demo-strip > :first-child { width: 100%; }
+  .workspace-nav a { flex-direction: column; gap: 2px; padding-block: 4px; }
+}
+
+.directory-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.directory-filters button { min-height: 44px; font-size: 1em; }
+.directory-filters button[aria-expanded="true"] { background: var(--ink); color: white; }
+.filter-fields {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: #fffaf3;
+  border-radius: 18px;
+}
+.filter-fields label { min-width: 0; display: grid; gap: 6px; }
+.filter-fields select { min-width: 0; width: 100%; min-height: 44px; padding-inline: 8px; }
+.filter-fields select { border: 1px solid var(--field-edge); border-radius: 10px; background: white; color: var(--ink); }
+@media (max-width: 760px) {
+  .directory-layout:has(.filter-fields) .desk-agenda { order: 1; margin-top: 14px; }
 }

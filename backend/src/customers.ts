@@ -7,7 +7,14 @@ export const page = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().nonnegative().max(2147483647).default(0)
 });
-const search = page.extend({ q: z.string().trim().max(200).default('') });
+const search = page.extend({
+  q: z.string().trim().max(200).default(''),
+  contract: z.enum(['active', 'cancelled', 'none']).optional(),
+  product: z.string().trim().min(1).max(160).optional(),
+  consent: z.enum(['consented', 'opted_out', 'unknown']).optional(),
+  inactiveDays: z.enum(['30', '60', '90', 'never']).optional(),
+  sort: z.enum(['name', 'recent', 'oldest']).default('name')
+});
 const customer = z.strictObject({
   name: z.string().trim().min(1).max(160),
   phone: z.string().trim().min(1).max(40).regex(/^\+?[0-9() -]*[0-9][0-9() -]*$/).nullish(),
@@ -27,15 +34,39 @@ export function matchesStoredPhone(parameter: '$4' | '$6') {
 }
 
 export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
+  app.get('/contract-products', async req => {
+    const { rows } = await pool.query('SELECT DISTINCT product FROM customer_contracts WHERE account_id=$1 ORDER BY product', [req.accountId]);
+    return rows.map(row => row.product);
+  });
   app.get('/customers', async req => {
-    const { q, limit, offset } = search.parse(req.query);
+    const { q, limit, offset, contract, product, consent, inactiveDays, sort } = search.parse(req.query);
     const digits = /^[+0-9() -]+$/.test(q) ? q.replace(/\D/g, '') : '';
+    const order = { name: '', recent: 'last_consulted_at DESC NULLS LAST,', oldest: 'last_consulted_at ASC NULLS LAST,' }[sort];
     const result = await pool.query(`
-      SELECT id, name, phone, email FROM customers
-      WHERE account_id = $1 AND (
-        strpos(lower(name), lower($2)) > 0 OR
-        ($3 <> '' AND strpos(regexp_replace(phone, '[^0-9]', '', 'g'), $3) > 0)
-      ) ORDER BY name, id LIMIT $4 OFFSET $5`, [req.accountId, q, digits, limit, offset]);
+      SELECT c.id, c.name, c.phone, c.email, latest.last_consulted_at FROM customers c
+      LEFT JOIN LATERAL (
+        SELECT consulted_at AS last_consulted_at FROM notes
+        WHERE account_id=c.account_id AND customer_id=c.id ORDER BY consulted_at DESC LIMIT 1
+      ) latest ON true
+      WHERE c.account_id = $1 AND (
+        strpos(lower(c.name), lower($2)) > 0 OR
+        ($3 <> '' AND strpos(regexp_replace(c.phone, '[^0-9]', '', 'g'), $3) > 0)
+      ) AND ($4::text IS NULL OR c.marketing_consent=$4)
+      AND CASE
+        WHEN $5::text IS NULL AND $6::text IS NULL THEN true
+        WHEN $5='none' THEN $6 IS NULL AND NOT EXISTS (
+          SELECT FROM customer_contracts WHERE account_id=c.account_id AND customer_id=c.id
+        )
+        ELSE EXISTS (
+          SELECT FROM customer_contracts WHERE account_id=c.account_id AND customer_id=c.id
+            AND ($5 IS NULL OR status=$5) AND ($6 IS NULL OR product=$6)
+        )
+      END
+      AND ($7::int IS NULL OR last_consulted_at <= now() - $7 * interval '24 hours')
+      AND (NOT $8::boolean OR last_consulted_at IS NULL)
+      ORDER BY ${order} c.name, c.id LIMIT $9 OFFSET $10`,
+      [req.accountId, q, digits, consent, contract, product, inactiveDays === 'never' ? null : inactiveDays,
+        inactiveDays === 'never', limit, offset]);
     return result.rows;
   });
 

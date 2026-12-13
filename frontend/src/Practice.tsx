@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "./data";
+import { api, inDemo } from "./data";
 import { CurrentAudience } from "./MonthlyMessages";
 import { useAction } from "./ui";
 
@@ -17,7 +17,8 @@ const templates = {
 };
 
 export default function Practice({ schedule }: { schedule?: PracticeSchedule }) {
-  const [source, setSource] = useState("sample");
+  const book = inDemo() ? "체험 수첩" : "내 고객 수첩";
+  const [source, setSource] = useState(inDemo() ? "book" : "sample");
   const [purpose, setPurpose] = useState<"promotion" | "notice">(schedule?.purpose ?? "promotion");
   const [body, setBody] = useState(schedule?.body ?? templates[purpose]);
   const [preview, setPreview] = useState<Preview>();
@@ -48,7 +49,7 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
           <label>연습 명단
             <select value={source} disabled={action.busy} onChange={e => setSource(e.target.value)}>
               <option value="sample">가상 고객 3명</option>
-              <option value="book">내 고객 수첩 · {schedule?.product ?? "전체 상품"}</option>
+              <option value="book">{book} · {schedule?.product ?? "전체 상품"}</option>
             </select>
           </label>
           <label>문자 목적
@@ -70,7 +71,7 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
       ) : (
         <div className="message-confirm">
           <h3 role="status">{done ? `가상 발송 ${preview.count}건 완료 · 실제 발송 0건` : `예상 수신 번호 ${preview.count}개`}</h3>
-          <p>{source === "sample" ? "가상 고객" : "내 고객 수첩"} · {purpose === "promotion" ? "광고·사은품 안내" : "계약 안내"}</p>
+          <p>{source === "sample" ? "가상 고객" : book} · {purpose === "promotion" ? "광고·사은품 안내" : "계약 안내"}</p>
           <blockquote>{body}</blockquote>
           <CurrentAudience customers={preview.customers} purpose={purpose} numberCount={preview.count} />
           {!done && (preview.count ? (

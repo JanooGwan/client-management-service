@@ -31,6 +31,9 @@ export function current(): Session | null {
     return null;
   }
 }
+export function inDemo() {
+  return !!current()?.token.includes(".");
+}
 export function session(value: Session | null) {
   if (value) sessionStorage.setItem(key, JSON.stringify(value));
   else sessionStorage.removeItem(key);

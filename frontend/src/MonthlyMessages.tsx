@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Bell, CalendarDays, Plus } from "lucide-react";
-import { api, useRead } from "./data";
+import { api, inDemo, useRead } from "./data";
 import { Empty, Modal, Status, useAction } from "./ui";
 import "./monthly-messages.css";
 
 const schedulesPath = "/api/monthly-schedules";
-const stateLabels = {
+export const stateLabels = {
   awaiting_approval: "문구 승인 대기",
   approved: "문구 승인됨",
   reminder: "발송 알림 도착",
@@ -17,7 +17,7 @@ const stateLabels = {
 
 type Mode = "reminder" | "automatic";
 type Purpose = "notice" | "promotion";
-type Schedule = {
+export type Schedule = {
   id: string;
   name: string;
   day: number;
@@ -47,7 +47,7 @@ type Sender = {
 };
 type DialogChoice = { kind: "approval" | "send" | "stop"; schedule: Schedule };
 type DialogProps = { close: () => void; done: (message: string) => void };
-const dueFormat = new Intl.DateTimeFormat("ko-KR", {
+export const dueFormat = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
   month: "long",
   day: "numeric",
@@ -388,7 +388,9 @@ function ScheduleAction({
                 <p className="monthly-body">{formattedBody}</p>
               </div>
             )}
-            {kind === "send" ? (
+            {inDemo() ? (
+              <p className="monthly-help">체험 수첩에서는 문구를 승인해도 실제 문자가 발송되지 않아요. ‘이 일정으로 연습’을 눌러 명단을 확인하세요.</p>
+            ) : kind === "send" ? (
               <p>지금 조건에 맞는 고객에게 이 문구를 한 번만 보냅니다.</p>
             ) : (
               <p className="monthly-help">
@@ -398,7 +400,7 @@ function ScheduleAction({
                   : "이번 승인은 이번 달 발송에만 적용됩니다. 직접 보내려면 승인한 뒤 ‘지금 발송’을 누르세요."}
               </p>
             )}
-            {!senderReady && (
+            {!inDemo() && !senderReady && (
               <p className="monthly-help">
                 {s.purpose === "promotion"
                   ? "발신번호, 광고 발신자명, 무료 수신거부 번호와 문자 서비스 연결을 확인하세요."

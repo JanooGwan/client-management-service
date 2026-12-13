@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, current, dateTime, LIMIT, paged, useRead } from "./data";
+import { api, current, inDemo, dateTime, LIMIT, paged, useRead } from "./data";
 import { Modal, Pages, Status, useAction } from "./ui";
 import MonthlyMessages from "./MonthlyMessages";
 import Practice, { type PracticeSchedule } from "./Practice";
@@ -250,7 +250,7 @@ export default function Messaging({
   initialMonthly: boolean;
 }) {
   const [tab, setTab] = useState<"direct" | "monthly" | "history" | "practice">(
-    initialMonthly ? "monthly" : "direct",
+    initialMonthly ? "monthly" : inDemo() ? "practice" : "direct",
   );
   const [version, setVersion] = useState(0);
   const [practice, setPractice] = useState<PracticeSchedule>();
@@ -266,12 +266,12 @@ export default function Messaging({
         <h1>고객 문자</h1>
       </div>
       <div className="tabs" aria-label="문자 메뉴">
-        <button
+        {!inDemo() && <button
           aria-pressed={tab === "direct"}
           onClick={() => setTab("direct")}
         >
           직접 발송
-        </button>
+        </button>}
         <button
           aria-pressed={tab === "monthly"}
           onClick={() => setTab("monthly")}

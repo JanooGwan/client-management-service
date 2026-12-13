@@ -89,6 +89,21 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
 
   const calendar = page.extend({ from: timestamp.optional(), to: timestamp.optional() })
     .refine(range => !range.from || !range.to || Date.parse(range.from) < Date.parse(range.to));
+  app.get('/open-tasks', async req => {
+    const { limit, offset } = page.parse(req.query);
+    return (await pool.query(`
+      SELECT t.id, t.customer_id, c.name AS customer_name, t.title
+      FROM tasks t JOIN customers c ON (c.account_id, c.id) = (t.account_id, t.customer_id)
+      WHERE t.account_id=$1 AND NOT t.completed
+      ORDER BY t.created_at, t.id LIMIT $2 OFFSET $3`, [req.accountId, limit, offset])).rows;
+  });
+  app.post('/open-tasks/:id/complete', async (req, reply) => {
+    const { id } = z.object({ id: z.uuid() }).parse(req.params);
+    found((await pool.query('UPDATE tasks SET completed=true WHERE account_id=$1 AND id=$2 RETURNING id',
+      [req.accountId, id])).rows);
+    return reply.code(204).send();
+  });
+
   app.get('/events', async req => {
     const { from, to, limit, offset } = calendar.parse(req.query);
     return (await pool.query(`
