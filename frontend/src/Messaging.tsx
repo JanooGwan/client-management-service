@@ -1,3 +1,5 @@
+import { Info, Phone, UsersRound } from "lucide-react";
+import MessageField from "./MessageField";
 import { useState } from "react";
 import { api, current, inDemo, dateTime, LIMIT, paged, useRead } from "./data";
 import { Modal, Pages, Status, useAction } from "./ui";
@@ -88,11 +90,14 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
     });
   return (
     <section className="message-panel">
-      <h2>단체 문자 작성</h2>
-      <p>발신번호 · {sender.number || "미등록"}</p>
+      <div className="compose-heading">
+        <h2>단체 문자 작성</h2>
+        <span><Phone size={15} aria-hidden="true" />발신번호 {sender.number || "미등록"}</span>
+      </div>
       {!sender.ready && (
         <p className="message-feedback">
-          발신번호를 등록하고 문자 발송 서비스를 연결하면 문자를 보낼 수 있어요. 발송 대상은 지금도 확인할 수 있어요.
+          <Info size={18} aria-hidden="true" />
+          지금은 대상만 확인할 수 있어요. 발송하려면 발신번호를 등록하고 문자 서비스를 연결하세요.
         </p>
       )}
       <form
@@ -101,43 +106,36 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
           void preview();
         }}
       >
-        <label>
-          문자 목적
-          <select
-            disabled={action.busy}
-            value={purpose}
-            onChange={(e) => setPurpose(e.target.value as Purpose)}
-          >
-            <option value="notice">계약 안내</option>
-            <option value="promotion">광고·사은품 안내</option>
-          </select>
-        </label>
-        <label>
-          계약 상품 (선택)
-          <input
-            disabled={action.busy}
-            value={product}
-            maxLength={160}
-            placeholder="비워 두면 모든 계약 상품"
-            onChange={(e) => setProduct(e.target.value)}
-          />
-        </label>
-        <p>
+        <div className="message-options">
+          <label>
+            문자 목적
+            <select
+              disabled={action.busy}
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value as Purpose)}
+            >
+              <option value="notice">계약 안내</option>
+              <option value="promotion">광고·사은품 안내</option>
+            </select>
+          </label>
+          <label>
+            계약 상품 (선택)
+            <input
+              disabled={action.busy}
+              value={product}
+              maxLength={160}
+              placeholder="비워 두면 모든 계약 상품"
+              onChange={(e) => setProduct(e.target.value)}
+            />
+          </label>
+        </div>
+        <p className="audience-hint">
+          <UsersRound size={17} aria-hidden="true" />
           {purpose === "notice"
-            ? "계약을 유지 중인 고객에게 필요한 계약 안내를 보냅니다."
-            : "계약을 유지 중인 고객 중 광고 수신에 동의한 분에게만 보냅니다."}
+            ? "계약을 유지 중인 고객에게 보내요."
+            : "계약을 유지 중이고 광고 수신에 동의한 고객에게만 보내요."}
         </p>
-        <label>
-          문자 내용
-          <textarea
-            disabled={action.busy}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            maxLength={1000}
-            rows={5}
-            required
-          />
-        </label>
+        <MessageField label="문자 내용" value={body} onChange={setBody} disabled={action.busy} />
         {purpose === "promotion" && sender.promotionReady === false && (
           <p>광고 문자를 보내려면 문자 발송 서비스를 연결하고 광고 발신자명과 무료 수신거부 번호를 등록해야 합니다.</p>
         )}

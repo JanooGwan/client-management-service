@@ -1,3 +1,4 @@
+import MessageField from "./MessageField";
 import { useEffect, useState } from "react";
 import { Bell, CalendarDays, Plus } from "lucide-react";
 import { api, inDemo, useRead } from "./data";
@@ -371,17 +372,7 @@ function ScheduleAction({
                 />
               ))}
             {kind === "approval" && !review ? (
-              <label>
-                {month} 발송 문구
-                <textarea
-                  autoFocus
-                  required
-                  maxLength={1000}
-                  rows={5}
-                  value={body}
-                  onChange={(event) => setBody(event.target.value)}
-                />
-              </label>
+              <MessageField label={month + " 발송 문구"} value={body} onChange={setBody} autoFocus />
             ) : (
               <div>
                 <strong>발송 문구</strong>
