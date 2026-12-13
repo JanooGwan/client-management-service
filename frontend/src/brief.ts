@@ -1,34 +1,8 @@
+import { rank } from "../generated/meetly.js";
+
 type Note = { body: string; consulted_at: string };
 type Sentence = { text: string; consulted: string };
 type Suggestion = Sentence & { start: string; defaultTime: boolean };
-
-// TextRank over weighted Korean character-bigram overlap. Keep exact sentences and their source dates.
-function rank(lines: Sentence[]) {
-  const terms = lines.map(({ text }) => {
-    const words = text.toLowerCase().match(/[가-힣a-z0-9]+/g) ?? [];
-    const grams = new Set<string>();
-    for (const word of words) {
-      for (let i = 1; i < word.length; i++) grams.add(word.slice(i - 1, i + 1));
-    }
-    return grams;
-  });
-  const edges = terms.map((a, i) => terms.map((b, j) => {
-    if (i === j || !a.size || !b.size) return 0;
-    let overlap = 0;
-    for (const term of a) if (b.has(term)) overlap++;
-    return overlap / Math.sqrt(a.size * b.size);
-  }));
-  const totals = edges.map(row => row.reduce((a,b) => a + b, 0));
-  // Input is newest first. Give recent sentences more weight in the restart distribution.
-  const prior = lines.map((_, i) => 1 / (1 + i / 10));
-  let scores = prior;
-  for (let step = 0; step < 20; step++) {
-    scores = edges.map((row, i) => 0.15 * prior[i] +
-      0.85 * row.reduce((sum, w, j) => sum + (totals[j] ? w * scores[j] / totals[j] : 0), 0));
-  }
-  return lines.map((_, i) => i).sort((a,b) => scores[b] - scores[a])
-    .slice(0, 3).sort((a,b) => a - b).map(i => lines[i]);
-}
 
 const kst = 9 * 3600000;
 function suggest(line: Sentence, now: Date): Suggestion | undefined {
@@ -57,7 +31,7 @@ function suggest(line: Sentence, now: Date): Suggestion | undefined {
   return { ...line, start: new Date(start).toISOString(), defaultTime: !time };
 }
 
-export function brief(notes: Note[], now: Date) {
+export function prepareBrief(notes: Note[], now: Date) {
   const lines = new Map<string, Sentence>();
   const suggestions = new Map<string, Suggestion>();
   for (const note of notes.slice(0, 5)) {
@@ -71,7 +45,12 @@ export function brief(notes: Note[], now: Date) {
     }
   }
   return {
-    summary: rank([...lines.values()]),
+    sentences: [...lines.values()],
     suggestions: [...suggestions.values()].sort((a,b) => a.start.localeCompare(b.start)).slice(0, 3),
   };
+}
+
+export function summarize(sentences: Sentence[]) {
+  if (sentences.length <= 3) return sentences;
+  return Array.from(rank(sentences.map(line => line.text.toLowerCase()).join("\n")), i => sentences[i]);
 }
