@@ -18,6 +18,7 @@ import {
   dateTime,
   labels,
   LIMIT,
+  localInput,
   paged,
   useRead,
   type Customer,
@@ -109,15 +110,21 @@ function Customers({
               )}
               <div className="contact-cards">
                 {data.slice(0, LIMIT).map(c => (
-                  <a className="contact-card" key={c.id} href={"#customer/" + c.id}>
-                    <strong>{c.name}</strong>
-                    <div className="card-contact">
-                      {c.phone && <span>{c.phone}</span>}
-                      {c.email && <span>{c.email}</span>}
-                      {!c.phone && !c.email && <span>연락처 미등록</span>}
-                    </div>
-                    <ArrowUpRight size={18} aria-hidden="true" />
-                  </a>
+                  <article key={c.id} className="book-contact">
+                    <a className="contact-card" href={"#customer/" + c.id}>
+                      <strong>{c.name}</strong>
+                      <div className="card-contact">
+                        {c.phone && <span>{c.phone}</span>}
+                        {c.email && <span>{c.email}</span>}
+                        {!c.phone && !c.email && <span>연락처 미등록</span>}
+                      </div>
+                      <ArrowUpRight size={18} aria-hidden="true" />
+                    </a>
+                    <button className="quick-note" aria-label={c.name + " 상담 메모 추가"}
+                      onClick={() => edit({ kind: "notes", customer: c })}>
+                      <NotebookText size={16} /> 메모
+                    </button>
+                  </article>
                 ))}
                 {!showAddInHeader && <button className={firstVisit ? "book-entry" : "contact-add"} onClick={addCustomer}>
                   <Plus size={24} />{firstVisit ? "첫 고객 추가" : "고객 추가"}
@@ -222,6 +229,12 @@ function Records({
                   }}
                 />
               </label>
+              <button onClick={() => {
+                const today = localInput().slice(0, 10);
+                setFrom(today);
+                setTo(today);
+                setPage(0);
+              }}>오늘</button>
               <button onClick={resetPeriod}>전체 기간</button>
             </div>
           )}
@@ -486,6 +499,11 @@ export default function Workspace({ route }: { route: string }) {
           done={(removed) => {
             setNotice(editor.remove ? "삭제했습니다." : "저장했습니다.");
             edit(null);
+            if (!id && editor.kind === "notes") {
+              // A quick note doesn't change the directory. Keep the current card in view.
+              setNotice(`${editor.customer?.name} 고객의 상담 메모를 저장했습니다.`);
+              return;
+            }
             refresh();
             if (removed) {
               deleted.current = true;

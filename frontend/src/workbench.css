@@ -92,6 +92,20 @@ body:has(.signed-in) {
   margin-bottom: 22px;
 }
 .contact-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.book-contact { position: relative; min-width: 0; }
+.quick-note {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 4px 10px;
+  gap: 4px;
+  font-size: 14px;
+  border: none;
+  color: var(--forest);
+}
+.book-contact:first-child .quick-note { color: #dff5f7; }
+.quick-note:hover:not(:disabled) { color: var(--ink); }
+.note-owner, .notice { overflow-wrap: anywhere; }
 .contact-card, .contact-add {
   min-width: 0;
   min-height: clamp(170px, 14vw, 220px);
@@ -99,6 +113,7 @@ body:has(.signed-in) {
   border-radius: 20px;
 }
 .contact-card {
+  height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: space-between;
@@ -108,14 +123,14 @@ body:has(.signed-in) {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.contact-card:first-child { background: #171715; color: #fffdf8; }
-.contact-card strong { grid-column: 1 / -1; align-self: start; font-size: clamp(20px, 2vw, 27px); line-height: 1.2; }
+.book-contact:first-child .contact-card { background: #171715; color: #fffdf8; }
+.contact-card strong { padding-right: 66px; grid-column: 1 / -1; align-self: start; font-size: clamp(20px, 2vw, 27px); line-height: 1.2; }
 .card-contact { display: grid; gap: 4px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .card-contact span + span { font-size: 13px; }
 .contact-card:hover { text-decoration: none; }
 .contact-card:hover strong { text-decoration: underline; text-underline-offset: 4px; }
 .contact-card > svg { box-sizing: content-box; padding: 6px; border-radius: 50%; background: var(--ink); color: white; }
-.contact-card:first-child > svg { background: #353530; }
+.book-contact:first-child .contact-card > svg { background: #353530; }
 .contact-add { flex-direction: column; gap: 12px; border: 2px dashed #bcac91; }
 .contact-add svg { box-sizing: content-box; padding: 12px; border-radius: 50%; background: #fffdfa; width: 18px; height: 18px; }
 .contact-add:hover { background: #efdcba; }
@@ -205,6 +220,7 @@ body:has(.signed-in) {
   .agenda-toggle { display: flex; border: 0; width: 100%; border-top: 1px solid #bedcdf; border-radius: 0; }
   .contact-card { grid-template-columns: minmax(0, 1fr); }
   .contact-card > svg { display: none; }
+  .quick-note { top: 5px; right: 5px; }
   .contact-cards { gap: 10px; }
   .book-tools button { padding-inline: 10px; }
 }

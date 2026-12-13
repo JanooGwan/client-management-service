@@ -226,6 +226,9 @@ export default function Editor({ edit, close, done }: Props) {
             ) : null}
             {kind === "notes" ? (
               <>
+                {customer && (
+                  <p className="note-owner">{customer.name} {customer.phone}</p>
+                )}
                 <label>
                   상담 일시
                   <input
