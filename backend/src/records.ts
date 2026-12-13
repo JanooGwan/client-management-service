@@ -31,11 +31,13 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
     app.get(collection, async req => {
       const { customerId } = customerParams.parse(req.params);
       const { limit, offset } = page.parse(req.query);
+      const from = table === 'events' ? z.object({ from: timestamp.optional() }).parse(req.query).from : undefined;
       const owner = [req.accountId, customerId];
       found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2', owner)).rows);
       return (await pool.query(`
         SELECT ${projection} FROM ${table} WHERE account_id=$1 AND customer_id=$2
-        ORDER BY ${order}, id LIMIT $3 OFFSET $4`, [...owner, limit, offset])).rows;
+          ${from ? 'AND ends_at >= $5' : ''}
+        ORDER BY ${order}, id LIMIT $3 OFFSET $4`, [...owner, limit, offset, ...(from ? [from] : [])])).rows;
     });
     app.post(collection, async (req, reply) => {
       const { customerId } = customerParams.parse(req.params);
@@ -66,6 +68,24 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
       return reply.code(204).send();
     });
   }
+
+  app.get('/customers/:customerId/timeline', async req => {
+    const { customerId } = customerParams.parse(req.params);
+    const { limit, offset } = page.parse(req.query);
+    const owner = [req.accountId, customerId];
+    found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2', owner)).rows);
+    return (await pool.query(`
+      SELECT 'notes' AS kind,id,customer_id,consulted_at AS moment,body,consulted_at,
+             NULL::text AS title,NULL::boolean AS completed,NULL::timestamptz AS starts_at,NULL::timestamptz AS ends_at
+        FROM notes WHERE account_id=$1 AND customer_id=$2
+      UNION ALL
+      SELECT 'tasks',id,customer_id,created_at,NULL,NULL,title,completed,NULL,NULL
+        FROM tasks WHERE account_id=$1 AND customer_id=$2
+      UNION ALL
+      SELECT 'events',id,customer_id,starts_at,NULL,NULL,title,NULL,starts_at,ends_at
+        FROM events WHERE account_id=$1 AND customer_id=$2
+      ORDER BY moment DESC,kind,id LIMIT $3 OFFSET $4`, [...owner, limit, offset])).rows;
+  });
 
   const calendar = page.extend({ from: timestamp.optional(), to: timestamp.optional() })
     .refine(range => !range.from || !range.to || Date.parse(range.from) < Date.parse(range.to));

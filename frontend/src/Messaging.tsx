@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, current, dateTime, LIMIT, paged, useRead } from "./data";
 import { Modal, Pages, Status, useAction } from "./ui";
 import MonthlyMessages from "./MonthlyMessages";
+import Practice, { type PracticeSchedule } from "./Practice";
 import "./messaging.css";
 
 type Purpose = "notice" | "promotion";
@@ -249,10 +250,11 @@ export default function Messaging({
 }: {
   initialMonthly: boolean;
 }) {
-  const [tab, setTab] = useState<"direct" | "monthly" | "history">(
+  const [tab, setTab] = useState<"direct" | "monthly" | "history" | "practice">(
     initialMonthly ? "monthly" : "direct",
   );
   const [version, setVersion] = useState(0);
+  const [practice, setPractice] = useState<PracticeSchedule>();
   const [senderAttempt, setSenderAttempt] = useState(0);
   const refresh = () => setVersion((v) => v + 1);
   const { data: sender, error } = useRead<Sender>(
@@ -283,8 +285,11 @@ export default function Messaging({
         >
           발송 결과
         </button>
+        <button aria-pressed={tab === "practice"} onClick={() => { setPractice(undefined); setTab("practice"); }}>
+          발송 연습
+        </button>
       </div>
-      {tab === "history" ? (
+      {tab === "practice" ? <Practice key={practice?.id} schedule={practice} /> : tab === "history" ? (
         <History version={version} />
       ) : !sender ? (
         <Status error={error} retry={() => setSenderAttempt((n) => n + 1)} />
@@ -295,6 +300,10 @@ export default function Messaging({
           sender={sender}
           senderReady={sender.ready}
           onDispatch={refresh}
+          onPractice={schedule => {
+            setPractice(schedule);
+            setTab("practice");
+          }}
         />
       )}
     </main>

@@ -39,6 +39,7 @@ jobs:
           cache-dependency-path: |
             backend/package-lock.json
             frontend/package-lock.json
+      - run: npm --prefix frontend test
       - run: npm --prefix backend ci
       - run: npm --prefix backend run check
       - run: npm --prefix backend test

@@ -58,3 +58,12 @@
   font-size: 0.75rem;
   padding: 0.1rem 0.4rem;
 }
+
+@media (max-width: 480px) {
+  .messaging .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+  .messaging .tabs button { font-size: 14px; padding-inline: 1px; }
+}

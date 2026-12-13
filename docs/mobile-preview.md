@@ -2,6 +2,10 @@
 
 Android 8.0 이상과 iOS 16.4 이상에서 운영 중인 Meetly를 기기의 WebView로 연다. 인터넷 연결과 같은 Meetly 계정이 필요하다. Chrome이나 Safari에서 로그인했더라도 앱에서 한 번 더 로그인한다. 고객·계약·상담·일정·가상 문자 기능과 서버 데이터는 웹과 공유한다. 테스트에는 가상 고객을 사용한다.
 
+## Codex에서 새 APK 만들기
+
+최신 main을 연 Codex 세션에서 `$meetly-apk main 기준으로 테스트 APK 만들어줘`라고 요청한다. [meetly-apk 스킬](../.agents/skills/meetly-apk/SKILL.md)은 GitHub Actions의 수동 실행을 사용한다. Android 15 에뮬레이터 검사와 압축 파일 검증을 통과한 APK를 커밋과 실행 번호별로 저장한다. 웹 기능은 운영 서버 배포 후 앱을 다시 열면 반영된다.
+
 ## 안드로이드폰에 설치하기
 
 1. 휴대폰에서 GitHub에 로그인하고 **Actions → Meetly mobile preview**의 성공한 실행을 연다.

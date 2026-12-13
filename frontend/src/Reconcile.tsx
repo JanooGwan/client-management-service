@@ -1,0 +1,95 @@
+import { useState } from "react";
+import { api } from "./data";
+import { type Entry, parseRoster } from "./roster";
+import { Modal, useAction } from "./ui";
+
+type Result = {
+  action: "new" | "add" | "change" | "blocked" | "same";
+  reason?: string;
+  previous?: Entry["status"];
+};
+type Comparison = { revision: string; results: Result[]; rows: Entry[] };
+const path = "/api/customers/reconcile";
+const states = { active: "유지", cancelled: "해지" };
+const labels = { new: "고객·계약 추가", add: "계약 추가", change: "상태 변경", blocked: "제외", same: "일치" };
+
+export default function Reconcile({ close, done }: { close: () => void; done: (notice: string) => void }) {
+  const [text, setText] = useState("");
+  const [diff, setDiff] = useState<Comparison>();
+  const [selected, select] = useState<number[]>([]);
+  const action = useAction();
+  const compare = () => action.run(async () => {
+    const rows = parseRoster(text);
+    const result = await api<Omit<Comparison, "rows">>(path, "POST", { rows });
+    setDiff({ rows, ...result });
+    select([]);
+  });
+  const save = () => action.run(async () => {
+    if (!diff) return;
+    const result = await api<{ added: number; contracts: number; updated: number }>(path, "POST", {
+      rows: diff.rows, revision: diff.revision, selected,
+    });
+    done(`고객 ${result.added}명 추가 · 계약 ${result.contracts}건 추가 · 상태 ${result.updated}건 변경`);
+  });
+  const choices = diff?.results.flatMap((r, i) => ["new", "add", "change"].includes(r.action) ? [i] : []) ?? [];
+
+  return (
+    <Modal title="계약 명단 대조" close={() => { if (!action.busy) close(); }}>
+      <div className="contact-import roster">
+        {!diff ? (
+          <>
+            <p>엑셀에서 아래 네 열만 복사하거나 UTF-8 CSV 파일을 선택하세요. 최대 200행까지 대조할 수 있어요.</p>
+            <label>이름, 전화번호, 상품, 상태 (유지 또는 해지)
+              <textarea rows={5} placeholder={"가상 A,01000001111,예시 상품,유지\n가상 B,01000001112,예시 상품,해지"}
+                value={text} disabled={action.busy} onChange={e => setText(e.target.value)} />
+            </label>
+            <label>CSV 파일 선택
+              <input type="file" accept=".csv,.tsv,.txt" disabled={action.busy} onChange={e => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void action.run(async () => {
+                  setText("");
+                  if (file.size > 384 * 1024) throw new Error("384KB 이하의 파일을 선택하세요.");
+                  const content = await file.text();
+                  if (content.includes("�")) throw new Error("UTF-8 형식으로 다시 저장해 주세요.");
+                  setText(content);
+                });
+              }} />
+            </label>
+            <p>대조할 때 위 네 열을 Meetly로 전송해요. 저장은 다음 단계에서 선택합니다.</p>
+            <button className="primary" disabled={action.busy || !text.trim()} onClick={compare}>명단 대조하기</button>
+          </>
+        ) : (
+          <>
+            <p>명단에 없는 계약과 기존 수신 동의는 그대로 유지돼요. 신규 고객은 수신 미확인으로 등록합니다.</p>
+            <strong>전체 {diff.rows.length}건 · 반영 가능 {choices.length}건</strong>
+            {choices.length > 0 && <button disabled={action.busy} onClick={() => select(selected.length === choices.length ? [] : choices)}>
+              {selected.length === choices.length ? "선택 해제" : "반영 가능 항목 전체 선택"}
+            </button>}
+            <ul className="import-choices">
+              {diff.rows.map((r, i) => {
+                const result = diff.results[i];
+                return (
+                  <li key={i}>
+                    <label className="import-name">
+                      <input type="checkbox" checked={selected.includes(i)} disabled={!choices.includes(i) || action.busy}
+                        onChange={e => select(e.target.checked ? [...selected, i] : selected.filter(n => n !== i))} />
+                      <strong>{r.name} · {r.phone}</strong>
+                    </label>
+                    <span>{r.product} · {labels[result.action]} · {result.action === "change" && states[result.previous!] + " → "}{states[r.status]}</span>
+                    {result.reason && <small>{result.reason}</small>}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="actions">
+              <button disabled={action.busy} onClick={() => { setDiff(undefined); action.clearError(); }}>명단 수정</button>
+              <button className="primary" disabled={action.busy || !selected.length} onClick={save}>{selected.length}건 반영</button>
+            </div>
+          </>
+        )}
+        {action.error && <p role="alert">{action.error}</p>}
+      </div>
+    </Modal>
+  );
+}

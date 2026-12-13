@@ -141,3 +141,47 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.roster label, .roster input, .roster textarea { min-width: 0; max-width: 100%; }
+.roster .import-choices li { overflow-wrap: anywhere; line-height: 1.55; }
+.roster .import-choices li > :is(span, small) { padding-left: 27px; }
+
+.timeline { max-width: 48rem; }
+.timeline ol { list-style: none; padding: 0 0 0 6px; }
+.timeline li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  padding: 0 0 26px 22px;
+  border-left: 1px solid var(--line);
+}
+.timeline li::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  background: var(--forest);
+  border-radius: 50%;
+}
+.timeline li > div { min-width: 0; }
+.timeline li small { display: block; margin: 5px 0; }
+.timeline li p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+
+.brief-toggle { margin: 0 0 14px; }
+.consultation-brief {
+  background: #fffaf3;
+  border-radius: 18px;
+  padding: clamp(16px, 3vw, 28px);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  margin-bottom: 26px;
+}
+.consultation-brief h3 { margin: 0 0 6px; }
+.consultation-brief h3:not(:first-child) { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 20px; }
+.consultation-brief blockquote { margin: 12px 0; padding-left: 12px; border-left: 2px solid var(--forest); }
+.consultation-brief article { margin: 14px 0; }
+.consultation-brief button { margin-top: 10px; }
+.consultation-brief small { display: block; color: #635c52; }

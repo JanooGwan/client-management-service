@@ -16,6 +16,7 @@ export type Edit = {
   kind: Kind | "customer";
   customer?: Customer;
   item?: RecordItem;
+  draft?: { title: string; starts_at: string; ends_at: string };
   remove?: boolean;
 };
 type Props = {
@@ -87,9 +88,9 @@ export default function Editor({ edit, close, done }: Props) {
   const [selected, setSelected] = useState(
     customer?.id || item?.customer_id || "",
   );
-  const [start, setStart] = useState(() => localInput(item?.starts_at)),
+  const [start, setStart] = useState(() => localInput(item?.starts_at ?? edit.draft?.starts_at)),
     [end, setEnd] = useState(() =>
-      localInput(item?.ends_at || new Date(Date.now() + 3600000).toISOString()),
+      localInput(item?.ends_at ?? edit.draft?.ends_at ?? new Date(Date.now() + 3600000).toISOString()),
     );
   const [attempt, retry] = useState(0);
   const preview = useRead<Record<Kind, number>>(
@@ -254,7 +255,7 @@ export default function Editor({ edit, close, done }: Props) {
                   maxLength={240}
                   required
                   autoFocus
-                  defaultValue={item?.title}
+                  defaultValue={item?.title ?? edit.draft?.title}
                 />
               </label>
             )}

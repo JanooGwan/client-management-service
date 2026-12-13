@@ -74,6 +74,10 @@ Content-Type: application/json
 
 | 보호된 API 경로 (`/api` 하위) | 동작 |
 | --- | --- |
+| `POST /customers/reconcile` | `rows`에 이름·번호·상품·상태(`name, phone, product, status`)를 1~200행 전송한다. 상태는 `active` 또는 `cancelled`다. 결과의 `revision`과 선택한 0부터 시작하는 행 번호 배열 `selected`를 같은 rows와 함께 보내면 한 트랜잭션으로 반영한다. 변경 충돌 시 409를 반환한다. |
+| `GET /customers/:customerId/timeline` | 상담 시각, 할 일 등록 시각, 일정 시작 시각을 기준으로 내림차순 통합 조회한다. limit, offset을 지원한다. |
+| `GET /customers/:customerId/events?from=…` | 지정한 시각 이후에 끝나는 해당 고객의 일정을 조회한다. 경계 시각을 포함한다. |
+| `POST /messaging/practice` | `source`는 sample 또는 book, `purpose`는 promotion 또는 notice다. 선택 항목 product로 상품을 제한한다. 수신 번호 수와 고객별 사유만 반환한다. 본문은 받지 않고 발송기를 호출하지 않는다. |
 | `POST /customers/import` | 선택한 연락처 최대 200건. 한국 휴대전화 번호를 정규화한 뒤 추가·제외 건수를 반환한다. |
 | `GET /customers/:customerId/messaging` | 고객의 상품별 계약 목록과 광고 수신 상태·확인 시각·확인 방법 조회 |
 | `POST /customers/:customerId/contracts`, `PATCH /customers/:customerId/contracts/:contractId` | 상품 계약 등록, 해지 또는 재개 |

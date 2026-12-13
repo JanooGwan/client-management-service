@@ -78,6 +78,24 @@ test('계정별 수신자와 발신번호, 재시도 및 미확인 결과 처리
   await api('GET','sender',undefined,undefined,401);
   await api('GET','history',undefined,undefined,401);
   await api('POST','preview',undefined,notice,401);
+  await t.test('발송 연습은 예시와 내 명단을 분리하고 발신 설정·접수 기록을 건드리지 않는다', async () => {
+    const sample = { ...promotion, source: 'sample' };
+    await api('POST', 'practice', undefined, sample, 401);
+    await api('POST', 'practice', owner, { ...sample, accountId: b }, 400);
+    const demo = await api('POST', 'practice', owner, sample);
+    assert.equal(demo.count, 1);
+    assert.deepEqual(demo.customers.map((row: {reason:string|null}) => row.reason),
+      [null, '유지 중인 계약 없음', '광고 수신 동의 미확인']);
+    const own = await api('POST', 'practice', owner, { ...promotion, source: 'book' });
+    assert.equal(own.count, 1);
+    assert.equal(own.customers.length, 7);
+    assert.equal(own.customers.some((row: object) => 'number' in row), false);
+    const outside = await api('POST', 'practice', other, { ...promotion, source: 'book' });
+    assert.equal(outside.count, 0);
+    assert.equal(outside.customers.length, 1);
+    assert.deepEqual(await api('GET','history',owner), []);
+    assert.equal(sent.length, 0);
+  });
   await api('POST','send',undefined,manual,401);
   assert.deepEqual(await api('POST','preview',owner,notice), {count:3});
   assert.deepEqual(await api('POST','preview',owner,promotion), {count:1});

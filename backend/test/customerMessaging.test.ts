@@ -168,6 +168,41 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
     assert.deepEqual(await request('POST', base + '/import', 200, owner, { contacts }), { added: 200, skipped: 0 });
   });
 
+  await t.test('계약 명단 대조와 선택 반영, 중복·다른 계정·오래된 미리보기 차단', async () => {
+    const endpoint = base + '/reconcile';
+    const row = { name: '가상 대조', phone: '010-0000-7791', product: '상품 가', status: 'active' };
+    const rows = [row, { ...row, product: '상품 나' }, { ...row, phone: '02-000-0000' },
+      { ...row, phone: '01000007792', name: '가상 선택 해제' }];
+    const compare = (rows: object[], token = owner) => request('POST', endpoint, 200, token, { rows });
+    await request('POST', endpoint, 401, undefined, { rows });
+    await request('POST', endpoint, 400, owner, { rows, accountId: 'other' });
+    const first = await compare(rows);
+    assert.deepEqual(first.results.map((r: {action:string}) => r.action), ['new','new','blocked','new']);
+    const apply = { rows, revision: first.revision, selected: [0,1] };
+    await request('POST', endpoint, 400, owner, { ...apply, selected:[0,2] });
+    await request('POST', endpoint, 409, other, apply);
+    const lookup = async (token = owner) => request('GET', base + '?q=0100000779', 200, token);
+    assert.deepEqual(await lookup(), []);
+    assert.deepEqual(await request('POST', endpoint, 200, owner, apply), { added: 1, contracts: 2, updated: 0 });
+    await request('POST', endpoint, 409, owner, apply);
+    assert.deepEqual(await lookup(other), []);
+    const customers = await lookup();
+    assert.equal(customers.length, 1);
+    const customerPath = base + '/' + customers[0].id;
+    const info = () => request('GET', customerPath + '/messaging', 200, owner);
+    assert.deepEqual((await info()).consent, unknown);
+    assert.equal((await compare([row])).results[0].action, 'same');
+    assert.equal((await compare([{ ...row, name: '다른 이름' }])).results[0].action, 'blocked');
+    assert.equal((await compare([row, { ...row, phone: '+82 10 0000 7791' }])).results[0].action, 'blocked');
+    const changed = [{ ...row, status: 'cancelled' }];
+    const diff = await compare(changed);
+    assert.equal(diff.results[0].action, 'change');
+    await request('POST', endpoint, 200, owner, { rows: changed, revision: diff.revision, selected: [0] });
+    assert.deepEqual((await info()).contracts.map((c: {status:string}) => c.status), ['cancelled','active']);
+    await request('POST', customerPath + '/contracts', 201, owner, { product: row.product });
+    assert.equal((await compare([row])).results[0].action, 'blocked');
+  });
+
   await request('DELETE', path, 204, owner);
   assert.equal((await pool.query('SELECT id FROM customer_contracts WHERE customer_id=$1', [existing.id])).rowCount, 0);
 });

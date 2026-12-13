@@ -68,6 +68,28 @@ test('PostgreSQL API 통합 검증', async t => {
   const note = { body: '가상 상담', consulted_at: '2026-11-23T09:00:00+09:00' };
   const task = { title: '가상 할 일', completed: false };
   const event = { title: '가상 일정', starts_at: note.consulted_at, ends_at: '2026-11-23T10:00:00+09:00' };
+  await t.test('고객 타임라인은 계정과 고객을 구분하고 통합 정렬 후 페이지를 나눈다', async () => {
+    const person = await request('POST', customers, 201, owner, { name: '가상 타임라인' });
+    const base = customers + '/' + person.id;
+    const timeline = base + '/timeline';
+    await request('GET', timeline, 401);
+    await request('GET', timeline, 404, other);
+    await request('POST', base + '/notes', 201, owner, note);
+    await request('POST', base + '/events', 201, owner, { ...event, starts_at: '2090-11-23T09:00:00Z', ends_at: '2090-11-23T10:00:00Z' });
+    const upcoming = base + '/events?from=2090-11-23T09:00:00Z';
+    assert.equal((await request('GET', upcoming, 200, owner)).length, 1);
+    await request('GET', upcoming, 404, other);
+    assert.deepEqual(await request('GET', base + '/events?from=2091-01-01T00:00:00Z', 200, owner), []);
+    await request('POST', base + '/tasks', 201, owner, task);
+    assert.deepEqual(await request('GET', path + '/timeline', 200, owner), []);
+    const items = await request('GET', timeline + '?limit=2', 200, owner);
+    assert.deepEqual(items.map((r: {kind:string}) => r.kind), ['events','tasks']);
+    assert.equal(items[1].completed, false);
+    assert.equal((await request('GET', timeline + '?offset=2', 200, owner))[0].body, note.body);
+    await request('DELETE', base, 204, owner);
+    await request('GET', timeline, 404, owner);
+  });
+
   for (const [resource, body] of Object.entries({ notes: note, tasks: task, events: event })) {
     await t.test(resource + ' 생성·수정·삭제 및 계정 경계', async () => {
       const collection = path + '/' + resource;
