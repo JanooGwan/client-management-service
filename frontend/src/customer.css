@@ -39,22 +39,6 @@
 .import-phone {
   margin-left: 27px;
 }
-.customer-settings-form select,
-.import-choices select {
-  font: inherit;
-  width: 100%;
-  min-width: 0;
-  padding: 10px;
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: #fffefa;
-}
-.customer-settings-form select:focus-visible,
-.import-choices select:focus-visible {
-  outline: 3px solid #b85830;
-  outline-offset: 2px;
-}
 .customer-settings .section-head {
   flex-wrap: wrap;
 }

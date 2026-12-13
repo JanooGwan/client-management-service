@@ -8,13 +8,6 @@
   display: grid;
   gap: 1rem;
 }
-.message-panel select {
-  padding: 0.7rem;
-  font: inherit;
-  border: 1px solid var(--field-edge);
-  background: white;
-  border-radius: 0.4rem;
-}
 .message-panel form > button {
   justify-self: start;
 }
