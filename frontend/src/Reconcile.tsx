@@ -38,7 +38,7 @@ export default function Reconcile({ close, done }: { close: () => void; done: (n
       <div className="contact-import roster">
         {!diff ? (
           <>
-            <p>엑셀에서 아래 네 열만 복사하거나 UTF-8 CSV 파일을 선택하세요. 최대 200행까지 대조할 수 있어요.</p>
+            <p>엑셀에서 아래 네 열만 복사해 붙여 넣거나 UTF-8 CSV 파일을 선택하세요. 한 번에 200행까지 대조할 수 있어요.</p>
             <label>이름, 전화번호, 상품, 상태 (유지 또는 해지)
               <textarea rows={5} placeholder={"가상 A,01000001111,예시 상품,유지\n가상 B,01000001112,예시 상품,해지"}
                 value={text} disabled={action.busy} onChange={e => setText(e.target.value)} />
@@ -56,12 +56,12 @@ export default function Reconcile({ close, done }: { close: () => void; done: (n
                 });
               }} />
             </label>
-            <p>대조할 때 위 네 열을 Meetly로 전송해요. 저장은 다음 단계에서 선택합니다.</p>
+            <p>명단을 대조하면 위 네 열을 Meetly로 보내요. 다음 화면에서 저장할 항목을 고르세요.</p>
             <button className="primary" disabled={action.busy || !text.trim()} onClick={compare}>명단 대조하기</button>
           </>
         ) : (
           <>
-            <p>명단에 없는 계약과 기존 수신 동의는 그대로 유지돼요. 신규 고객은 수신 미확인으로 등록합니다.</p>
+            <p>명단에 없는 계약과 기존 수신 동의는 그대로예요. 새 고객의 광고 수신 동의는 미확인으로 등록해요.</p>
             <strong>전체 {diff.rows.length}건 · 반영 가능 {choices.length}건</strong>
             {choices.length > 0 && <button disabled={action.busy} onClick={() => select(selected.length === choices.length ? [] : choices)}>
               {selected.length === choices.length ? "선택 해제" : "반영 가능 항목 전체 선택"}

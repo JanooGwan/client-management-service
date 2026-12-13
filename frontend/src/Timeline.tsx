@@ -22,7 +22,7 @@ export default function Timeline({ customer, version, refresh, edit, showBrief, 
       </button>
       {showBrief && <ConsultationBrief key={version} customer={customer} edit={edit} />}
       {!data ? <Status error={error} retry={refresh} /> : !data.length ? (
-        <Empty>{page ? "이 페이지에 기록이 없습니다." : "상담 메모, 할 일, 일정을 날짜순으로 모아 볼 수 있어요."}</Empty>
+        <Empty>{page ? "이 페이지에 기록이 없습니다." : "여기서 상담 메모와 할 일, 일정을 날짜순으로 볼 수 있어요."}</Empty>
       ) : (
         <ol>
           {data.slice(0, LIMIT).map(item => (

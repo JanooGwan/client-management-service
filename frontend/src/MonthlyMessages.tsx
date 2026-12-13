@@ -11,7 +11,7 @@ const stateLabels = {
   reminder: "발송 알림 도착",
   held: "발송 보류",
   processing: "발송 처리 중",
-  dispatched: "제공자 접수 완료",
+  dispatched: "발송 업체 접수 완료",
   review: "발송 결과 확인 필요",
 };
 
@@ -137,7 +137,7 @@ function CreateSchedule({ close, done }: DialogProps) {
           </label>
         </div>
         <p className="monthly-help">
-          선택한 날짜가 없는 달에는 그달 마지막 날에 진행합니다.
+          해당 날짜가 없으면 말일로 예약합니다.
         </p>
         <label>
           메시지 목적
@@ -159,8 +159,8 @@ function CreateSchedule({ close, done }: DialogProps) {
         </label>
         <p className="monthly-help">
           {purpose === "promotion"
-            ? "계약을 유지하고 광고 수신에 동의한 고객에게 한국 시각 08:00~20:59에 발송할 수 있습니다."
-            : "유지 중인 계약이 있는 고객이 대상입니다."}
+            ? "계약을 유지 중이고 광고 수신에 동의한 고객에게만 보낼 수 있습니다. 발송 시간은 한국 시간으로 08:00~20:59입니다."
+            : "계약을 유지 중인 고객에게 보냅니다."}
         </p>
         <label>
           발송 방식
@@ -174,8 +174,8 @@ function CreateSchedule({ close, done }: DialogProps) {
         </label>
         <p className="monthly-help">
           {mode === "automatic"
-            ? "매달 예약 시각 전에 그달의 문구를 승인하세요. 승인을 기다리는 발송은 보류됩니다."
-            : "예약 시각에 앱에 알림이 표시됩니다. 그달의 문구를 승인하고 직접 발송하세요."}
+            ? "매달 예약 시각 전에 문구를 승인하세요. 승인하지 않으면 그달 발송은 보류합니다."
+            : "예약 시각에 앱에서 알려 드립니다. 그달 문구를 승인한 뒤 직접 보내세요."}
         </p>
         {action.error && <p role="alert">{action.error}</p>}
         <div className="actions">
@@ -313,8 +313,7 @@ function ScheduleAction({
       >
         {kind === "stop" ? (
           <p>
-            <strong>{s.name}</strong> 일정을 중단할까요? 앞으로 이 일정의 알림과
-            자동 발송이 중단됩니다.
+            <strong>{s.name}</strong> 일정을 중단할까요? 이 일정의 알림과 자동 발송이 모두 멈춥니다.
           </p>
         ) : (
           <>
@@ -350,10 +349,10 @@ function ScheduleAction({
                   {preview.excluded === null ? (
                     <p className="monthly-help">비교할 지난달 발송 명단이 없습니다.</p>
                   ) : preview.excluded.length === 0 ? (
-                    <p className="monthly-help">지난달 발송 대상 중 이번 달에 제외된 고객이 없습니다.</p>
+                    <p className="monthly-help">지난달 발송 대상이 모두 이번 달 명단에 포함됐습니다.</p>
                   ) : (
                     <section className="monthly-exclusions">
-                      <h3>지난달 대비 제외된 고객 {preview.excluded.length}명</h3>
+                      <h3>지난달 명단에서 이번 달에 빠진 고객 {preview.excluded.length}명</h3>
                       <ul>
                         {preview.excluded.map(({ id, name, reason }) => (
                           <li key={id}><strong>{name}</strong><span>{reason}</span></li>
@@ -361,7 +360,7 @@ function ScheduleAction({
                       </ul>
                     </section>
                   )}
-                  <p className="monthly-help">발송 시 계약과 수신 조건을 다시 확인합니다.</p>
+                  <p className="monthly-help">보내기 직전에 계약 상태와 수신 조건을 다시 확인합니다.</p>
                 </div>
               ) : (
                 <Status
@@ -390,27 +389,25 @@ function ScheduleAction({
               </div>
             )}
             {kind === "send" ? (
-              <p>지금 발송 조건에 맞는 고객에게 이 문구를 한 번 발송합니다.</p>
+              <p>지금 조건에 맞는 고객에게 이 문구를 한 번만 보냅니다.</p>
             ) : (
               <p className="monthly-help">
                 {s.mode === "automatic" &&
                 new Date(s.due_at).getTime() > Date.now()
-                  ? "승인하면 이번 달 예약 시각에 발송 조건에 맞는 고객에게 이 문구가 자동 발송됩니다."
-                  : "이번 달 발송에만 적용됩니다. 직접 발송하려면 승인 후 ‘지금 발송’을 선택하세요."}
+                  ? "승인하면 이번 달 예약 시각에 발송 조건을 확인합니다. 조건에 맞는 고객에게만 이 문구를 자동으로 보냅니다."
+                  : "이번 승인은 이번 달 발송에만 적용됩니다. 직접 보내려면 승인한 뒤 ‘지금 발송’을 누르세요."}
               </p>
             )}
             {!senderReady && (
               <p className="monthly-help">
-                발송하려면{" "}
                 {s.purpose === "promotion"
-                  ? "발신번호와 광고 발신자명, 무료 수신거부 번호"
-                  : "발신번호와 문자 서비스 연결"}{" "}
-                설정이 필요합니다.
+                  ? "발신번호, 광고 발신자명, 무료 수신거부 번호와 문자 서비스 연결을 확인하세요."
+                  : "발신번호와 문자 서비스 연결을 확인하세요."}
               </p>
             )}
             {s.purpose === "promotion" && (
               <p className="monthly-help">
-                광고 발송 시간은 한국 시각 08:00~20:59입니다.
+                광고 문자는 한국 시간으로 08:00~20:59에만 보낼 수 있습니다.
               </p>
             )}
           </>
@@ -473,7 +470,7 @@ function ArchivedAlerts({
       className="monthly-archive"
       aria-labelledby="monthly-archive-heading"
     >
-      <h3 id="monthly-archive-heading">지난 회차 알림</h3>
+      <h3 id="monthly-archive-heading">지난달 알림</h3>
       {archived.map((s) => (
         <article className="monthly-row" key={s.id + "/" + s.month}>
           <div className="monthly-details">

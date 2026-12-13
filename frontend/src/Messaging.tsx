@@ -92,8 +92,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
       <p>발신번호 · {sender.number || "미등록"}</p>
       {!sender.ready && (
         <p className="message-feedback">
-          발신번호와 문자 발송 서비스 연결을 완료하면 전송할 수 있어요. 수신
-          대상은 지금 확인할 수 있어요.
+          발신번호를 등록하고 문자 발송 서비스를 연결하면 문자를 보낼 수 있어요. 발송 대상은 지금도 확인할 수 있어요.
         </p>
       )}
       <form
@@ -125,8 +124,8 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
         </label>
         <p>
           {purpose === "notice"
-            ? "유지 중인 계약이 있는 고객에게 필요한 계약 안내를 보냅니다."
-            : "유지 중인 계약이 있고 광고 수신에 동의한 고객이 대상입니다."}
+            ? "계약을 유지 중인 고객에게 필요한 계약 안내를 보냅니다."
+            : "계약을 유지 중인 고객 중 광고 수신에 동의한 분에게만 보냅니다."}
         </p>
         <label>
           문자 내용
@@ -140,7 +139,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
           />
         </label>
         {purpose === "promotion" && sender.promotionReady === false && (
-          <p>광고 문자를 보내려면 발신자 광고 발송 설정을 완료해야 합니다.</p>
+          <p>광고 문자를 보내려면 문자 발송 서비스를 연결하고 광고 발신자명과 무료 수신거부 번호를 등록해야 합니다.</p>
         )}
         <button className="primary" disabled={action.busy || !body.trim()}>
           발송 대상 확인
@@ -177,9 +176,9 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
                   ].join("\n")
                 : body.trim()}
             </blockquote>
-            <p>발송 시점의 계약 상태와 수신 조건을 다시 확인합니다.</p>
+            <p>보내기 직전에 계약 상태와 수신 조건을 다시 확인합니다.</p>
             {purpose === "promotion" && (
-              <p>광고 문자 발송 가능 시간은 한국 시각 08:00~20:59입니다.</p>
+              <p>광고 문자는 한국 시간으로 08:00~20:59에만 보낼 수 있습니다.</p>
             )}
             {action.error && <p role="alert">{action.error}</p>}
             <div className="row-actions">
@@ -191,7 +190,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
                 onClick={() => void send()}
                 disabled={!canSend || !count || action.busy}
               >
-                {action.busy ? "처리 중…" : "지금 발송"}
+                {action.busy ? "발송 중…" : "지금 발송"}
               </button>
             </div>
           </div>
@@ -217,7 +216,7 @@ function History({ version }: { version: number }) {
         <p>아직 발송 기록이 없습니다.</p>
       ) : (
         <>
-          <p>접수 건수는 문자 제공자가 요청을 받은 건수입니다.</p>
+          <p>문자 발송 업체가 요청을 받으면 ‘접수’로 표시합니다. 접수 건수만으로는 고객이 문자를 받았는지 알 수 없습니다.</p>
           <ul className="message-history">
             {data.slice(0, LIMIT).map((batch) => (
               <li key={batch.id}>
@@ -233,7 +232,7 @@ function History({ version }: { version: number }) {
                 </span>
                 <Counts batch={batch} />
                 {batch.uncertain > 0 && (
-                  <small>제공자 기록 대조용 발송 ID · {batch.id}</small>
+                  <small>발송 업체 기록과 대조할 발송 ID · {batch.id}</small>
                 )}
               </li>
             ))}

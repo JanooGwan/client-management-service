@@ -36,6 +36,11 @@ import CustomerMessaging from "./CustomerMessaging";
 import "./customer.css";
 
 type Common = { version: number; refresh: () => void; edit: (v: Edit) => void };
+const emptyRecords = {
+  notes: "아직 작성한 상담 메모가 없습니다.",
+  tasks: "등록한 할 일이 없습니다.",
+  events: "등록한 일정이 없습니다.",
+};
 const icons = { tasks: ListTodo, notes: NotebookText, events: CalendarDays };
 function Heading({
   title,
@@ -265,7 +270,7 @@ function Records({
         <Empty>
           {page
             ? "이 페이지에 항목이 없습니다."
-            : "표시할 " + labels[kind] + " 항목이 없습니다."}
+            : emptyRecords[kind]}
         </Empty>
       ) : (
         data.slice(0, LIMIT).map((item) => (

@@ -60,17 +60,17 @@ function scheduleView(row: Row, month: string, now: Date) {
     if (row.mode === 'reminder') state = 'reminder';
     else if (!row.approved_at || row.approved_at > due) {
       state = 'held';
-      hold_reason = '예약 시각까지 승인된 이번 달 문구가 없어 자동 발송을 보류했습니다.';
+      hold_reason = '예약 시각까지 이번 달 문구를 승인하지 않아 자동 발송을 보류했습니다.';
     } else if (archived) {
       state = 'held';
-      hold_reason = '예약한 달이 종료되어 자동 발송을 보류했습니다.';
+      hold_reason = '예약한 달이 지나 자동 발송을 보류했습니다.';
     } else if (elapsed >= recoveryWindow) {
       state = 'held';
-      hold_reason = '예약 시각에서 1시간이 지나 자동 발송을 보류했습니다.';
+      hold_reason = '예약 시각이 1시간 이상 지나 자동 발송을 보류했습니다.';
     }
   }
-  if (archived && state === 'held') hold_reason = '해당 월에 발송하지 않고 보류한 회차입니다.';
-  if (archived && state === 'reminder') hold_reason = '해당 월에 직접 발송하지 않은 알림입니다.';
+  if (archived && state === 'held') hold_reason = '지난달에는 발송을 보류했습니다.';
+  if (archived && state === 'reminder') hold_reason = '지난달에는 이 문자를 직접 발송하지 않았습니다.';
   return { archived, id: row.id, name: row.name, day: row.day, time: row.time, mode: row.mode,
     purpose: row.purpose, product: row.product, month, due_at: due.toISOString(), state, body: row.body,
     batch_id: row.batch_id, attention: state === 'held' || state === 'reminder' || state === 'review', hold_reason };
@@ -106,7 +106,7 @@ async function locked<T>(pool: pg.Pool, accountId: string, id: string, month: st
 
 function campaignOutcome(batch: DispatchResult) {
   if (batch.accepted === batch.targetCount) return { status: 'dispatched', reason: null };
-  return { status: 'review', reason: '제외되었거나 접수를 확인하지 못한 대상이 있습니다. 발송 이력을 확인해 주세요.' };
+  return { status: 'review', reason: '일부 번호가 발송 대상에서 빠졌거나 접수를 확인하지 못했습니다. ‘발송 결과’에서 확인하세요.' };
 }
 
 type Claim = Row & { request_id: string; body: string };
@@ -117,7 +117,7 @@ async function dispatchOccurrence(pool: pg.Pool, accountId: string, id: string, 
     if (month !== kstMonth(at)) throw new MonthlyError('이번 달 예약만 발송할 수 있습니다.', 409);
     const view = scheduleView(row, month, at);
     if (automatic && (row.mode !== 'automatic' || view.state !== 'approved' || at < new Date(view.due_at))) return null;
-    if (expectedBody !== undefined && expectedBody !== row.body) throw new MonthlyError('승인 문구가 변경되었습니다.', 409);
+    if (expectedBody !== undefined && expectedBody !== row.body) throw new MonthlyError('승인한 문구가 바뀌었습니다. 문구를 다시 확인하세요.', 409);
     if (row.batch_id || row.status === 'processing') return null;
     if (!row.body || !row.request_id) throw new MonthlyError('이번 달 문구를 먼저 승인해 주세요.', 409);
     await client.query(`UPDATE monthly_occurrences SET status='processing',attempted_at=$4,hold_reason=NULL
@@ -184,7 +184,7 @@ export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: S
       const at = now();
       const view = scheduleView(row, month, at);
       if (month !== previousMonth(at) || !view.attention || row.created_at > new Date(view.due_at)) {
-        throw new MonthlyError('지난달 확인 대기 회차만 닫을 수 있습니다.', 409);
+        throw new MonthlyError('확인을 기다리는 지난달 알림만 닫을 수 있습니다.', 409);
       }
       await client.query('UPDATE monthly_schedules SET dismissed_month=$3 WHERE account_id=$1 AND id=$2', [req.accountId, id, month]);
     });
@@ -235,7 +235,7 @@ export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport |
     const canResume = item.mode === 'automatic' && item.month === month && item.approved_at <= dueAt &&
       at.getTime() < dueAt.getTime() + recoveryWindow;
     const outcome = batch ? campaignOutcome(batch) : canResume ? { status: 'approved', reason: null }
-      : { status: 'held', reason: '중단된 회차의 발송 요청이 없어 보류했습니다. 직접 발송해 주세요.' };
+      : { status: 'held', reason: '발송이 중단됐고 요청 기록이 없어 보류했습니다. 내역을 확인한 뒤 직접 보내세요.' };
     await pool.query(`UPDATE monthly_occurrences SET status=$4,batch_id=$5,hold_reason=$7
       WHERE account_id=$1 AND schedule_id=$2 AND month=$3 AND status='processing' AND attempted_at <= $6`,
     [item.account_id, item.schedule_id, item.month, outcome.status, batch?.id ?? null, staleBefore, outcome.reason]);

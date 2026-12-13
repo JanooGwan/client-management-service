@@ -13,13 +13,10 @@ import { useAction } from "./ui";
 
 function ArchiveArt() {
   return (
-    <aside className="archive-art" aria-label="고객 워크스페이스 소개">
+    <aside className="archive-art" aria-label="고객 수첩 소개">
       <div className="art-copy">
-        <h2>
-          고객의 기록을
-          <br />한 곳에.
-        </h2>
-        <p>연락처부터 상담 메모, 할 일과 일정까지.</p>
+        <h2>고객 수첩</h2>
+        <p>연락처와 상담 메모, 할 일과 일정을 고객별로 모아 보세요.</p>
       </div>
       <div className="still" aria-hidden="true">
         <div className="folder-back" />
@@ -62,8 +59,8 @@ export default function Auth() {
           <h1>{register ? "회원가입" : "로그인"}</h1>
           <p className="muted">
             {register
-              ? "이메일로 나만의 워크스페이스를 만드세요."
-              : "계정에 로그인해 고객 기록을 확인하세요."}
+              ? "로그인에 쓸 이메일과 비밀번호를 입력하세요."
+              : "가입할 때 쓴 이메일로 로그인하세요."}
           </p>
           <form
             onSubmit={(e) => {
@@ -73,7 +70,7 @@ export default function Auth() {
                 if (register) {
                   await api("/auth/register", "POST", data);
                   setRegister(false);
-                  setNotice("계정을 만들었습니다. 로그인해 주세요.");
+                  setNotice("가입을 마쳤습니다. 이제 로그인하세요.");
                   return;
                 }
                 const result = await api<{ token: string }>(

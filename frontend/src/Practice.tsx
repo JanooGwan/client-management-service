@@ -40,8 +40,8 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
   return (
     <section className="message-panel">
       <h2>발송 연습 · 0원</h2>
-      <p className="message-feedback">실제 문자는 전송되지 않아요. 연습 내용은 이 화면을 나가면 사라집니다.</p>
-      {schedule && <p><strong>{schedule.name}</strong> · 연습용 사본입니다. 원래 일정의 승인과 예약은 변경되지 않아요.</p>}
+      <p className="message-feedback">연습할 때는 실제 문자를 보내지 않아요. 이 화면을 나가면 연습 내용은 사라져요.</p>
+      {schedule && <p><strong>{schedule.name}</strong> · 연습용으로 복사했어요. 원래 일정의 승인 상태와 예약은 그대로예요.</p>}
       {action.error && <p role="alert">{action.error}</p>}
       {!preview ? (
         <form onSubmit={e => { e.preventDefault(); void check(); }}>
@@ -75,7 +75,7 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
           <CurrentAudience customers={preview.customers} purpose={purpose} numberCount={preview.count} />
           {!done && (preview.count ? (
             <button className="primary" disabled={action.busy} onClick={check}>가상 발송하기</button>
-          ) : <p>조건을 충족하는 고객이 없습니다.</p>)}
+          ) : <p>이번 발송 조건에 맞는 고객이 없어요.</p>)}
           <button disabled={action.busy} onClick={() => { setDone(false); setPreview(undefined); action.clearError(); }}>
             {done ? "다시 연습하기" : "명단·문구 수정"}
           </button>

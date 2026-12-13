@@ -46,8 +46,8 @@ function SettingsEditor({
       : editor.kind === "product"
         ? "계약 추가"
         : editor.contract.status === "active"
-          ? "계약 해지"
-          : "계약 재개";
+          ? "해지로 변경"
+          : "유지로 변경";
   return (
     <Modal
       title={title}
@@ -125,7 +125,7 @@ function SettingsEditor({
             <p className="muted">
               {status === "unknown"
                 ? "미확인으로 저장하면 확인 방법과 일시가 지워집니다."
-                : "수신 상태 또는 확인 방법을 변경하면 저장 시각이 확인 일시로 기록됩니다."}
+                : "수신 상태나 확인 방법을 바꾸면 저장한 시각을 확인 일시로 기록합니다."}
             </p>
           </>
         ) : editor.kind === "product" ? (
@@ -141,8 +141,8 @@ function SettingsEditor({
           </label>
         ) : (
           <p>
-            <strong>{editor.contract.product}</strong> 계약을{" "}
-            {editor.contract.status === "active" ? "해지" : "재개"}할까요?
+            <strong>{editor.contract.product}</strong> 계약 상태를{" "}
+            {editor.contract.status === "active" ? "해지" : "유지"}로 바꿀까요?
           </p>
         )}
         {action.error && <p role="alert">{action.error}</p>}
@@ -205,16 +205,16 @@ export default function CustomerMessaging({
             <div className="contract-row" key={contract.id}>
               <strong>{contract.product}</strong>
               <span className="contract-status">
-                {contract.status === "active" ? "계약 중" : "해지됨"}
+                {contract.status === "active" ? "유지" : "해지"}
               </span>
               <button
                 aria-label={
                   contract.product +
-                  (contract.status === "active" ? " 계약 해지" : " 계약 재개")
+                  (contract.status === "active" ? " 해지로 변경" : " 유지로 변경")
                 }
                 onClick={() => setEditor({ kind: "status", contract })}
               >
-                {contract.status === "active" ? "계약 해지" : "계약 재개"}
+                {contract.status === "active" ? "해지로 변경" : "유지로 변경"}
               </button>
             </div>
           ))
@@ -263,7 +263,7 @@ export default function CustomerMessaging({
           phoneChanged={() => {
             setEditor(null);
             notify(
-              "전화번호가 변경되어 수신 상태를 저장하지 않았습니다. 현재 전화번호를 확인한 뒤 동의를 다시 기록하세요.",
+              "전화번호가 바뀌어 수신 상태를 저장하지 않았습니다. 새 번호를 확인한 뒤 수신 상태를 다시 기록하세요.",
             );
             refreshCustomer();
           }}

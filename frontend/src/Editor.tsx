@@ -70,7 +70,7 @@ function Picker({
               </label>
             ))}
             {!data.length && (
-              <p>고객이 없습니다. 고객 목록에서 먼저 등록하세요.</p>
+              <p>먼저 고객 수첩에서 고객을 추가하세요.</p>
             )}
           </div>
           <Pages page={p} more={data.length > LIMIT} change={page} />
@@ -171,15 +171,15 @@ export default function Editor({ edit, close, done }: Props) {
               <strong>
                 {customer && isCustomer ? customer.name : item?.title || name}
               </strong>{" "}
-              항목을 삭제할까요? 삭제 후에는 되돌릴 수 없습니다.
+              삭제할까요? 삭제하면 되돌릴 수 없습니다.
             </p>
             {isCustomer &&
               customer &&
               (preview.data ? (
                 <p>
-                  연결된 상담 메모 {preview.data.notes}개, 할 일{" "}
-                  {preview.data.tasks}개, 일정 {preview.data.events}개도 함께
-                  삭제됩니다. 이 고객의 계약과 문자 수신 동의 기록도 삭제됩니다.
+                  이 고객의 상담 메모 {preview.data.notes}개, 할 일{" "}
+                  {preview.data.tasks}개, 일정 {preview.data.events}개와 계약,
+                  문자 수신 동의 기록도 함께 삭제됩니다.
                 </p>
               ) : (
                 <Status

@@ -20,9 +20,9 @@ type Match = {
 
 function classify(row: Row, m: Match) {
   if (!m.mobile) return { action: 'blocked', reason: '휴대전화 번호를 확인하세요.' };
-  if (m.duplicate) return { action: 'blocked', reason: '명단에 같은 번호의 이름이 다르거나 상품이 중복됩니다.' };
+  if (m.duplicate) return { action: 'blocked', reason: '명단에서 같은 번호에 이름이 다르게 적혀 있거나 같은 상품이 두 번 이상 나옵니다.' };
   if (m.customers > 1 || (m.customers && m.stored_name !== row.name))
-    return { action: 'blocked', reason: '같은 번호의 고객이 여러 명이거나 이름이 다릅니다.' };
+    return { action: 'blocked', reason: '수첩에 이 번호로 등록한 고객이 여러 명이거나 명단과 이름이 다릅니다.' };
   if (m.contracts > 1) return { action: 'blocked', reason: '같은 상품 계약이 여러 건입니다.' };
   if (!m.contracts && row.status === 'cancelled')
     return { action: 'blocked', reason: '해지할 계약을 찾을 수 없습니다.' };
@@ -52,7 +52,7 @@ async function compare(client: pg.PoolClient, account: string, rows: Row[]) {
   return { revision, matches, results: rows.map((row, i) => classify(row, matches[i])) };
 }
 
-const stale = { error: '명단이 변경되었습니다. 다시 대조해 주세요.' };
+const stale = { error: '명단이 바뀌었습니다. 다시 대조해 주세요.' };
 export function reconcileRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.post('/customers/reconcile', { bodyLimit: 384 * 1024 }, async (req, reply) => {
     const data = input.parse(req.body);
