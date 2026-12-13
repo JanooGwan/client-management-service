@@ -1,3 +1,4 @@
+import { loadPush, startPushWorker } from './push.ts';
 import { access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
@@ -6,14 +7,17 @@ import { startMonthlyWorker } from './monthly.ts';
 import { connect } from './db.ts';
 
 const pool = connect();
-const app = await buildApp(pool);
+const push = await loadPush();
+const app = await buildApp(pool, undefined, undefined, push);
 if (process.env.SERVE_WEB === 'true') {
   const webRoot = new URL('../../frontend/dist/', import.meta.url);
   await access(new URL('index.html', webRoot));
   await app.register(fastifyStatic, { root: fileURLToPath(webRoot) });
 }
 const worker = startMonthlyWorker(pool);
+const notifications = push && startPushWorker(pool, push);
 app.addHook('onClose', async () => {
+  await notifications?.stop();
   await worker.stop();
   await pool.end();
 });

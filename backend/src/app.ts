@@ -1,3 +1,4 @@
+import { pushRoutes, type PushConfig } from './push.ts';
 import { demoRoutes } from './demo.ts';
 import { isIP } from 'node:net';
 import { reconcileRoutes } from './reconcile.ts';
@@ -12,11 +13,12 @@ import { DispatchError, dispatchRoutes, type SmsTransport } from './dispatch.ts'
 import { MonthlyError, monthlyRoutes } from './monthly.ts';
 import { recordRoutes } from './records.ts';
 
-export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, monthlyClock?: () => Date) {
+export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, monthlyClock?: () => Date, push?: PushConfig) {
   const proxy = process.env.MEETLY_PROXY_IP;
   if (proxy && !isIP(proxy)) throw new Error('MEETLY_PROXY_IP에는 프록시 IP 하나만 지정하세요.');
   const app = Fastify({ logger: false, bodyLimit: 65536, trustProxy: proxy || false });
   await app.register(rateLimit, { global: false });
+  app.decorateRequest('sessionHash', '');
   app.decorateRequest('ownerId', '');
   app.decorateRequest('accountId', '');
   app.addHook('onRequest', async (_req, reply) => {
@@ -44,6 +46,7 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
   authRoutes(app, pool);
   await app.register(async api => {
     api.addHook('preHandler', authenticate(pool));
+    pushRoutes(api, pool, push);
     demoRoutes(api, pool);
     customerRoutes(api, pool);
     recordRoutes(api, pool);

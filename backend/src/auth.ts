@@ -12,7 +12,7 @@ const credentials = z.strictObject({
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 
 declare module 'fastify' {
-  interface FastifyRequest { accountId: string; ownerId: string }
+  interface FastifyRequest { accountId: string; ownerId: string; sessionHash: string }
 }
 
 export function authenticate(pool: pg.Pool) {
@@ -30,6 +30,7 @@ export function authenticate(pool: pg.Pool) {
         const { account_id, demo_id } = session.rows[0];
         // A stale demo tab must never fall back to the owner's live book.
         if (demoId && !demo_id) throw Object.assign(new Error(), { statusCode: 403 });
+        request.sessionHash = digest(token);
         request.ownerId = account_id;
         request.accountId = demo_id ?? account_id;
         return;
