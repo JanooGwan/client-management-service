@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { displayPhone } from "./phone";
 import { api } from "./data";
 import { Modal, useAction } from "./ui";
 
@@ -56,9 +57,6 @@ function choicesFrom(records: unknown[]) {
   }
   return choices;
 }
-
-const displayPhone = (phone: string) =>
-  phone.replace(/^(010)(\d{4})(\d{4})$/, "$1-$2-$3");
 
 export default function ContactImport({
   close,
