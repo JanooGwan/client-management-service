@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Check } from "lucide-react";
-import { api, localInput, useRead, type RecordItem, type Session } from "./data";
+import PushSettings from "./PushSettings";
+import { hasDevice } from "./device";
+import { api, inDemo, localInput, useRead, type RecordItem, type Session } from "./data";
 import { Demo } from "./Demo";
 import { dueFormat, stateLabels, type Schedule } from "./MonthlyMessages";
 import { Pages, Status, useAction } from "./ui";
@@ -69,6 +71,7 @@ function Monthly({ version, refresh }: ReadProps) {
         ))}
         {rows.length > 3 && <a href="#monthly">전체 {rows.length}건 보기 →</a>}
       </>}
+      {hasDevice() && !inDemo() && <PushSettings />}
     </section>
   );
 }

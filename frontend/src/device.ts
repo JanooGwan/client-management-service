@@ -1,0 +1,29 @@
+type AndroidBridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
+type AppleBridge = { postMessage(message: string): Promise<string> };
+declare global {
+  interface Window {
+    MeetlyDevice?: AndroidBridge;
+    webkit?: { messageHandlers?: { MeetlyDevice?: AppleBridge } };
+  }
+}
+
+export const hasDevice = () => !!(window.MeetlyDevice || window.webkit?.messageHandlers?.MeetlyDevice);
+
+export async function deviceRequest(message: string): Promise<string> {
+  const ios = window.webkit?.messageHandlers?.MeetlyDevice;
+  if (ios) return ios.postMessage(message);
+  const android = window.MeetlyDevice;
+  if (!android || android.onmessage) throw new Error("다른 작업을 마친 뒤 다시 시도해 주세요.");
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      android.onmessage = null;
+      reject(new Error("응답 시간이 지났어요. 다시 시도해 주세요."));
+    }, 120000);
+    android.onmessage = event => {
+      clearTimeout(timeout);
+      android.onmessage = null;
+      resolve(event.data);
+    };
+    android.postMessage(message);
+  });
+}

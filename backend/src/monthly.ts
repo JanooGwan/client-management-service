@@ -140,14 +140,18 @@ async function dispatchOccurrence(pool: pg.Pool, accountId: string, id: string, 
   }
 }
 
+export async function currentSchedules(pool: pg.Pool, accountId: string, at: Date) {
+  const month = kstMonth(at);
+  const current = await pool.query<Row>(selection + ' ORDER BY s.day,s.send_time,s.name,s.id', [month, accountId]);
+  return current.rows.map(row => scheduleView(row, month, at));
+}
+
 export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: SmsTransport | null, now = clock) {
   const base = '/monthly-schedules';
   async function list(accountId: string, attentionOnly: boolean) {
     const at = now();
-    const month = kstMonth(at);
+    const schedules = await currentSchedules(pool, accountId, at);
     const query = selection + ' ORDER BY s.day,s.send_time,s.name,s.id';
-    const current = await pool.query<Row>(query, [month, accountId]);
-    const schedules = current.rows.map(row => scheduleView(row, month, at));
     if (!attentionOnly) return schedules;
     const previous = previousMonth(at);
     const prior = await pool.query<Row>(query, [previous, accountId]);

@@ -4,6 +4,7 @@ import ContactsUI
 
 @main
 struct MeetlyApp: App {
+    @UIApplicationDelegateAdaptor(NotificationDelegate.self) var notifications
     var body: some Scene {
         WindowGroup { MeetlyBrowser() }
     }
@@ -11,7 +12,7 @@ struct MeetlyApp: App {
 
 private let home = URL(string: "https://meetly.r-e.kr/")!
 
-private func trusted(_ url: URL?) -> Bool {
+func trusted(_ url: URL?) -> Bool {
     guard let url else { return false }
     return url.scheme == "https" && url.host == home.host && url.port == nil &&
         url.user == nil && url.password == nil
@@ -29,6 +30,7 @@ final class BrowserController: UIViewController, WKNavigationDelegate, CNContact
     override func viewDidLoad() {
         super.viewDidLoad()
         let config = WKWebViewConfiguration()
+        config.userContentController.addScriptMessageHandler(DeviceBridge(self), contentWorld: .page, name: "MeetlyDevice")
         if let file = Bundle.main.url(forResource: "contact-picker", withExtension: "js"),
            let script = try? String(contentsOf: file, encoding: .utf8) {
             config.userContentController.addUserScript(WKUserScript(

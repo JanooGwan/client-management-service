@@ -1,3 +1,4 @@
+import { displayPhone } from "./phone";
 import { useRef, useState } from "react";
 import { FileCheck2, Upload } from "lucide-react";
 import { api } from "./data";
@@ -109,7 +110,7 @@ export default function Reconcile({ close, done }: { close: () => void; done: (n
                     <label className="import-name">
                       <input type="checkbox" checked={selected.includes(i)} disabled={!choices.includes(i) || action.busy}
                         onChange={e => select(e.target.checked ? [...selected, i] : selected.filter(n => n !== i))} />
-                      <strong>{r.name} · {r.phone}</strong>
+                      <strong>{r.name} · {displayPhone(r.phone)}</strong>
                     </label>
                     <span>{r.product} · {labels[result.action]} · {result.action === "change" && states[result.previous!] + " → "}{states[r.status]}</span>
                     {result.reason && <small>{result.reason}</small>}
