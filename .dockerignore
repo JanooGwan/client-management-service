@@ -18,3 +18,10 @@
 **/node_modules
 **/dist
 **/*.log
+**/*.env
+**/*.env.*
+**/*.age
+**/*.key
+**/*.pem
+**/*.dump
+**/*firebase-adminsdk*.json

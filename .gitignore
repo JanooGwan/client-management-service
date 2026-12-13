@@ -1,0 +1,20 @@
+# 운영 비밀과 고객 백업은 작업 트리 밖에 보관한다.
+.env
+.env.*
+*.env
+*.env.*
+!.env.example
+*.age
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.dump
+*.sql.gz
+*.sql.zst
+google-services.json
+GoogleService-Info.plist
+*firebase-adminsdk*.json
+__pycache__/

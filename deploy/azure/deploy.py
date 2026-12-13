@@ -1,5 +1,6 @@
 """Deploy Meetly's latest verified main image with the VM's existing Compose project."""
 import argparse
+from secret_env import available
 import json
 import os
 import re
@@ -126,6 +127,8 @@ def install(container, env_files):
     save(DIRECTORY / "compose.json", compose)
     (DIRECTORY / "image.yaml").write_text('services:\n  app:\n    image: "${MEETLY_DEPLOY_IMAGE:?}"\n')
     PROGRAM.parent.mkdir(parents=True, exist_ok=True)
+    helper = Path(__file__).with_name("secret_env.py")
+    shutil.copyfile(helper, PROGRAM.with_name(helper.name))
     shutil.copyfile(__file__, PROGRAM)
     for unit in ["meetly-deploy.service", "meetly-deploy.timer"]:
         shutil.copyfile(Path(__file__).with_name(unit), Path("/etc/systemd/system") / unit)
@@ -141,7 +144,8 @@ if __name__ == "__main__":
     setup.add_argument("--env-file", action="append", help="Original Compose interpolation env file")
     commands.add_parser("deploy")
     args = parser.parse_args()
-    if args.command == "install":
-        install(args.container, args.env_file)
-    else:
-        deploy()
+    with available():
+        if args.command == "install":
+            install(args.container, args.env_file)
+        else:
+            deploy()

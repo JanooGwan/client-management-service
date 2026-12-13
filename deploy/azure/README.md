@@ -34,3 +34,29 @@ curl -fsS https://meetly.r-e.kr/health
 - 오래된 이미지 태그는 자동 삭제하지 않는다. `sudo docker system df`로 디스크를 확인하고 운영 중인 이미지와 복구용 `meetly-local:deploy-rollback`을 보존한다.
 
 [GitHub Actions 실행 조회](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow) · [Compose 파일과 프로젝트 선택](https://docs.docker.com/reference/cli/docker/compose/) · [Compose 서비스 교체 옵션](https://docs.docker.com/reference/cli/docker/compose/up/)
+
+## 선택 사항 · 환경 파일 암호화
+
+Ubuntu에서 age 1.1 이상과 Docker Compose v2를 사용한다. 배포 서비스가 동작할 때만 호스트 키로 `/etc/meetly/prod.env.age`를 복호화한다. 원래 경로에는 `/run/meetly-env/prod.env`를 가리키는 링크만 남는다. /run이 tmpfs인지 확인한다. 배포 종료 시 임시 파일을 삭제하며, 강제 종료에 대비해 systemd도 정리한다. 자동 배포가 아닌 수동 명령이 강제 종료되면 아래 도우미의 cleanup을 실행한다.
+
+이 방식은 파일 단독 유출에 대비한다. 같은 VM의 root나 Docker 권한, 디스크 전체 및 스냅샷 유출까지 보호하지 않는다. Docker는 전달받은 환경값을 메타데이터에 보관한다. 키는 Git과 DB 백업에 넣지 말고 별도 보안 저장소에 보관한다. 실제 외부 API 키를 활성화하기 전에는 별도 비밀 저장소와 관리 ID 사용을 검토한다. 과거 유출이 의심되는 키는 제공자에서 폐기·교체한다.
+
+1. 현재 앱이 사용하는 파일이 root 소유 600인 `/etc/meetly/prod.env`인지 확인한다. 다른 프로그램도 파일을 읽거나 컨테이너에 파일 자체를 마운트한다면 전환하지 않는다. 환경 파일의 암호화된 복구 사본을 VM 밖에서 확인한다.
+2. 타이머를 일시 중지하고 실행 중인 배포가 끝난 후 이 버전의 deploy.py install을 다시 실행한다. 기존 옵션을 유지한다. 설치가 타이머를 다시 켜므로 전환 전 다시 일시 중지한다.
+3. 아래 activate는 원본이 암호화 후 복호화한 값과 일치할 때만 원본 경로를 링크로 교체한다. 호스트 키는 `/etc/meetly/env.key`다. 기존 디스크·백업에서 평문 흔적까지 지우지는 않는다.
+
+```sh
+sudo apt-get install age
+findmnt -n -o FSTYPE /run
+sudo systemctl disable --now meetly-deploy.timer
+sudo systemctl is-active meetly-deploy.service
+# 서비스가 inactive일 때만 계속한다.
+sudo python3 /usr/local/lib/meetly-deploy/secret_env.py activate
+sudo python3 /usr/local/lib/meetly-deploy/secret_env.py run -- test -s /etc/meetly/prod.env
+sudo systemctl start meetly-deploy.service
+sudo systemctl enable --now meetly-deploy.timer
+```
+
+수동 Compose 작업은 `sudo python3 /usr/local/lib/meetly-deploy/secret_env.py run -- docker compose …`로 감싼다. 값이 출력되는 config와 inspect 원문은 공유하지 않는다. 교체는 root 전용 /run 안에 완성된 새 파일을 준비하고 `rotate /run/새파일` 후 원본을 정리한다. 키 교체는 앱을 새로 생성해야 반영된다. 같은 이미지일 때 배포 타이머는 앱을 교체하지 않는다. 암호화 해제 복구 시 타이머를 멈추고 077 umask의 root 셸에서 age로 별도 임시 파일에 복호화한 후 성공한 경우에만 링크를 원자적으로 교체한다.
+
+[age 사용법](https://github.com/FiloSottile/age) · [Compose env_file](https://docs.docker.com/reference/compose-file/services/#env_file)

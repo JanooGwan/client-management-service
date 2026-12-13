@@ -9,3 +9,4 @@ Type=oneshot
 StateDirectory=meetly-deploy
 UMask=0077
 ExecStart=/usr/bin/python3 /usr/local/lib/meetly-deploy/deploy.py deploy
+ExecStopPost=/usr/bin/python3 /usr/local/lib/meetly-deploy/secret_env.py cleanup
