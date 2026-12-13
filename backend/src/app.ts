@@ -1,3 +1,4 @@
+import { reconcileRoutes } from './reconcile.ts';
 import Fastify from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import type pg from 'pg';
@@ -41,6 +42,7 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
     customerRoutes(api, pool);
     recordRoutes(api, pool);
     customerMessagingRoutes(api, pool);
+    reconcileRoutes(api, pool);
     dispatchRoutes(api, pool, transport);
     monthlyRoutes(api, pool, transport, monthlyClock);
   }, { prefix: '/api' });
