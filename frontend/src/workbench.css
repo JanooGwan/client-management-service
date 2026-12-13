@@ -35,6 +35,8 @@ body:has(.signed-in) {
 .signed-in .account button { background: var(--ink); color: white; min-height: 44px; width: 44px; }
 .workspace-nav {
   align-self: start;
+  position: sticky;
+  top: 0;
   display: grid;
   align-content: start;
   gap: 5px;
@@ -158,7 +160,7 @@ body:has(.signed-in) {
 .directory-layout .search input { padding-inline: 4px; }
 .directory-layout .search svg { flex: none; }
 .signed-in :is(input, textarea, select) { font-size: 16px; }
-@media (max-width: 1199px) {
+@media (max-width: 1199px), (pointer: coarse) and (max-width: 1366px) {
   .signed-in { width: calc(100% - 48px); display: flex; }
   .signed-in .mast { min-height: 76px; }
   .workspace-nav {
@@ -176,12 +178,13 @@ body:has(.signed-in) {
   .book-heading button { padding-inline: 12px; }
   .directory-layout .search { margin-bottom: 14px; }
 }
-@media (min-width: 761px) and (max-width: 1199px) {
+@media (min-width: 761px) and (max-width: 1199px),
+       (min-width: 761px) and (max-width: 1366px) and (pointer: coarse) {
   html:has(.signed-in) { scroll-padding-top: 68px; }
-  .workspace-nav { position: sticky; top: 0; border-bottom: 1px solid var(--line); }
+  .workspace-nav { border-bottom: 1px solid var(--line); }
   .workspace-nav a { min-width: 100px; }
   .directory-layout .search { position: sticky; top: 64px; z-index: 1; box-shadow: 0 0 0 1px var(--line); }
-  .book-results a { scroll-margin-top: 64px; }
+  .book-results :is(a, button) { scroll-margin-top: 64px; }
   .directory-layout { grid-template-columns: minmax(0, 1fr) clamp(228px, 29vw, 316px); column-gap: 20px; }
   .desk-calendar, .desk-agenda { padding: 18px; border-radius: 22px; }
   .directory-agenda { position: sticky; top: 72px; max-height: calc(100dvh - 88px); overflow: auto; }
