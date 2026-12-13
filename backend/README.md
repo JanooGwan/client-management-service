@@ -31,8 +31,12 @@ JSON 본문에는 `Content-Type: application/json`을 사용한다. 가입 후 �
 | 메서드와 경로 | 요청과 결과 |
 | --- | --- |
 | POST /auth/register | 이메일과 8~128자 비밀번호로 계정을 생성한다. 성공 시 201과 id, email을 반환한다. |
-| POST /auth/login | 같은 email, password를 보내면 token과 expires_at을 반환한다. |
-| POST /auth/logout | 현재 토큰을 폐기하고 204를 반환한다. |
+| POST /auth/login | email, password와 선택 항목 remember를 보낸다. token, expires_at, loginId를 반환한다. remember가 true일 때만 갱신 쿠키를 발급한다. |
+| POST /auth/refresh | 갱신 쿠키와 X-Meetly-Refresh 헤더에 담은 loginId를 확인한 뒤 쿠키를 교체하고 새 세션을 발급한다. |
+| POST /auth/logout | 해당 로그인에서 발급한 세션과 갱신 권한을 폐기하고 204를 반환한다. |
+| GET /api/email | 로그인한 계정의 이메일 인증 가능 여부와 인증 상태를 반환한다. |
+| POST /api/email/request, /api/email/confirm | 로그인한 계정으로 인증번호를 요청하고 code로 인증한다. |
+| POST /auth/reset/request, /auth/reset/confirm | email로 재설정을 요청하고 email, code, password로 비밀번호를 바꾼다. |
 | GET /health | DB에 연결되면 200과 status 값을 반환한다. |
 
 ## 고객과 상담 업무
@@ -71,12 +75,14 @@ Content-Type: application/json
 
 ## 실데이터 파일럿 준비
 
-현재 구현은 로컬 개발용이다. 파일럿 전에 가입을 허용할 대상, 계정 복구, HTTPS 구성과 클라이언트의 세션 보관 방식을 정한다. 백업에는 고객 정보와 인증 데이터가 들어가므로 접근을 제한하고 암호화·만료 정책을 적용한다.
+[계정 복구와 템플릿 운영 안내](../docs/account-templates.md)에 따라 HTTPS와 SMTP를 설정한다. 백업에는 고객 정보와 인증 데이터가 들어가므로 접근을 제한하고 암호화·만료 정책을 적용한다.
 
 - 고객 삭제는 DB 외래 키로 상담·할 일·일정을 함께 정리한다. 계정 삭제 요청은 운영자가 본인 확인 뒤 계정 UUID를 검증하고 accounts의 해당 행을 트랜잭션 안에서 삭제한다. 연결된 세션과 고객 데이터는 함께 삭제된다.
 - 백업 복구 리허설은 개발 DB에서 `pg_dump -Fc`로 백업한 뒤 별도의 빈 DB에 `pg_restore --exit-on-error`로 복원한다. 테이블별 행과 계정 경계, 일정 시각을 대조한다. 운영 복구 절차에는 복구 시점 이후의 삭제 요청 재반영과 기존 세션 폐기를 포함한다.
 
 ## 고객 계약과 단체 문자
+
+템플릿 경로는 `/api/messaging/templates`다. GET은 purpose 쿼리로 목록을 읽고 POST는 purpose, name, body를 저장한다. `/:id`에 PUT으로 purpose, body를 보내 본문을 변경하거나 DELETE로 삭제한다. 로그인한 수첩 안에서만 접근한다.
 
 서버 시작 전에 `npm run migrate`를 실행한다. 마이그레이션은 기존 고객의 광고 수신 상태를 미확인으로 초기화한다. 지원 환경에서는 고객 목록의 **연락처 가져오기**에서 OS 주소록을 열어 선택한 번호를 확인한다. 웹 연락처 선택은 지원 브라우저(예: Android Chrome)의 최상위 HTTPS 페이지에서 사용자가 직접 눌렀을 때 동작한다. 그 밖의 환경은 직접 입력을 제공한다. [Chrome Contact Picker 안내](https://developer.chrome.com/docs/capabilities/web-apis/contact-picker)
 
