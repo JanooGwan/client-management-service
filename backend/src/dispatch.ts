@@ -184,12 +184,12 @@ async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, 
     [accountId, input.requestId, hash, input.purpose, input.product ?? null, source]);
     if (!inserted.rowCount) {
       const saved = await client.query('SELECT payload_hash FROM message_campaigns WHERE account_id=$1 AND request_id=$2', [accountId, input.requestId]);
-      if (saved.rows[0]?.payload_hash !== hash) throw new DispatchError('같은 발송 요청의 내용이 변경되었습니다.');
+      if (saved.rows[0]?.payload_hash !== hash) throw new DispatchError('이전 발송 요청과 내용이 다릅니다.');
       await client.query('COMMIT');
       return null;
     }
     const sender = await readSender(client, accountId);
-    if (!sender || !transport) throw new DispatchError('인증된 발신번호와 문자 제공자 연결이 필요합니다.');
+    if (!sender || !transport) throw new DispatchError('인증된 발신번호를 등록하고 문자 발송 서비스를 연결하세요.');
     const content = messageContent(sender, input, now());
     const targets = await client.query<{number: string}>(eligibleNumbers + ' ORDER BY number', eligibleParams(accountId, input));
     if (!targets.rows.length) throw new DispatchError('발송 대상이 없습니다.');
