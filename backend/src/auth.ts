@@ -1,4 +1,5 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { digest, issueLogin, refreshRoute, revoke } from './remember.ts';
+import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type pg from 'pg';
@@ -9,7 +10,7 @@ const credentials = z.strictObject({
   email: z.email().max(254).transform(value => value.toLowerCase()),
   password: z.string().min(8).max(128)
 });
-const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+const login = credentials.extend({ remember: z.boolean().optional() });
 
 declare module 'fastify' {
   interface FastifyRequest { accountId: string; ownerId: string; sessionHash: string }
@@ -56,7 +57,7 @@ export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
   // Keep a separate budget for each normalized account, including unknown addresses.
   const accountLimit = app.createRateLimit({
     max: 5, timeWindow: '1 minute',
-    keyGenerator: req => digest(credentials.parse(req.body).email)
+    keyGenerator: req => digest(login.parse(req.body).email)
   });
   app.post('/auth/login', limited, async (req, reply) => {
     const limit = await accountLimit(req);
@@ -64,7 +65,7 @@ export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
       return reply.header('Retry-After', Math.max(1, limit.ttlInSeconds))
         .code(429).send({ error: '잠시 후 다시 시도하세요.' });
     }
-    const { email, password } = credentials.parse(req.body);
+    const { email, password, remember } = login.parse(req.body);
     const result = await pool.query("SELECT id, password_hash FROM accounts WHERE email = $1 AND password_hash <> 'disabled'", [email]);
     const user = result.rows[0];
     const [salt, stored] = (user?.password_hash ?? '0'.repeat(32) + ':' + '0'.repeat(128)).split(':');
@@ -72,16 +73,8 @@ export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
     if (!timingSafeEqual(key, Buffer.from(stored, 'hex')) || !user) {
       return reply.code(401).send({ error: '이메일 또는 비밀번호를 확인하세요.' });
     }
-    const token = randomBytes(32).toString('hex');
-    await pool.query('DELETE FROM sessions WHERE expires_at <= now()');
-    const session = await pool.query(
-      "INSERT INTO sessions (token_hash, account_id, expires_at) VALUES ($1, $2, now() + interval '1 day') RETURNING expires_at",
-      [digest(token), user.id]
-    );
-    return { token, expires_at: session.rows[0].expires_at };
+    return issueLogin(pool, req, reply, user, !!remember);
   });
-  app.post('/auth/logout', { preHandler: authenticate(pool) }, async (req, reply) => {
-    await pool.query('DELETE FROM sessions WHERE token_hash = $1', [digest(req.headers.authorization!.slice(7).split('.')[0])]);
-    return reply.code(204).send();
-  });
+  refreshRoute(app, pool);
+  app.post('/auth/logout', { preHandler: authenticate(pool) }, (req, reply) => revoke(pool, req, reply));
 }

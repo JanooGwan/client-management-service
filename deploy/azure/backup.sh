@@ -20,7 +20,7 @@ tmp=$(mktemp "$dir/.partial.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
 docker exec "$db" sh -ec '
   exec pg_dump -w -Fc -Z 3 -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:?}" \
-    --exclude-table-data=public.sessions --no-privileges
+    --exclude-table-data=public.sessions --exclude-table-data=public.remembered_logins --exclude-table-data=public.push_devices --exclude-table-data=public.push_deliveries --no-privileges
 ' 2>/dev/null | age -r "$recipient" > "$tmp" || {
   echo "Database dump or encryption failed" >&2
   exit 1
