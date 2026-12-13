@@ -63,7 +63,10 @@ function App() {
   const action = useAction();
   useEffect(() => {
     const sync = () => setUser(current());
-    const move = () => setRoute(location.hash.slice(1) || "customers");
+    const move = () => {
+      setRoute(location.hash.slice(1) || "customers");
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("folio-session", sync);
     window.addEventListener("hashchange", move);
     return () => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -71,6 +71,7 @@ function Customers({
   page: number;
   setPage: (p: number) => void;
 }) {
+  const title = useRef<HTMLHeadingElement>(null);
   const [comparing, setComparing] = useState(false);
   const [importing, setImporting] = useState(false);
   const { data, error } = useRead<Customer[]>(
@@ -85,7 +86,7 @@ function Customers({
       <div className="directory-layout">
         <section className="customer-book" aria-labelledby="customer-title">
           <div className="book-heading">
-            <h1 id="customer-title">고객 수첩</h1>
+            <h1 id="customer-title" ref={title} tabIndex={-1}>고객 수첩</h1>
             <div className="book-tools">
               <button onClick={() => setComparing(true)}>계약 명단 대조</button>
               {!firstVisit && <>
@@ -124,7 +125,11 @@ function Customers({
                   <ContactRound size={24} />연락처 가져오기
                 </button>}
               </div>
-              <Pages page={page} more={data.length > LIMIT} change={setPage} />
+              <Pages page={page} more={data.length > LIMIT} change={next => {
+                setPage(next);
+                title.current?.focus({ preventScroll: true });
+                title.current?.scrollIntoView({ block: "start" });
+              }} />
             </>
           )}
         </section>
@@ -426,6 +431,11 @@ export default function Workspace({ route }: { route: string }) {
     [q, setQ] = useState(""),
     [page, setPage] = useState(0),
     [notice, setNotice] = useState("");
+  const deleted = useRef(false);
+  useEffect(() => {
+    setNotice(deleted.current ? "삭제했습니다." : "");
+    deleted.current = false;
+  }, [route]);
   const refresh = () => setVersion((v) => v + 1);
   const common = {
     version,
@@ -478,6 +488,7 @@ export default function Workspace({ route }: { route: string }) {
             edit(null);
             refresh();
             if (removed) {
+              deleted.current = true;
               location.hash = "customers";
               setPage(0);
             }
