@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  inDemo,
   dateTime,
   labels,
   LIMIT,
@@ -93,9 +94,9 @@ function Customers({
         <div className="book-heading">
           <h1 id="customer-title" ref={title} tabIndex={-1}>고객 수첩</h1>
           <div className="book-tools">
-            <button onClick={() => setComparing(true)}>계약 명단 대조</button>
+            {!inDemo() && <button onClick={() => setComparing(true)}>계약 명단 대조</button>}
             {!firstVisit && <>
-            <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>
+            {!inDemo() && <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>}
             {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}
             </>}
           </div>
@@ -134,7 +135,7 @@ function Customers({
                 {!showAddInHeader && <button className={firstVisit ? "book-entry" : "contact-add"} onClick={addCustomer}>
                   <Plus size={24} />{firstVisit ? "첫 고객 추가" : "고객 추가"}
                 </button>}
-                {firstVisit && <button className="book-entry import-entry" onClick={() => setImporting(true)}>
+                {firstVisit && !inDemo() && <button className="book-entry import-entry" onClick={() => setImporting(true)}>
                   <ContactRound size={24} />연락처 가져오기
                 </button>}
               </div>
@@ -370,14 +371,14 @@ function Detail({
           <div className="page-heading customer-heading">
             <div>
               <h1>{customer.name}</h1>
-              {customer.email && (
+              {customer.email && (inDemo() ? <span>{customer.email}</span> :
                 <a className="profile-email" href={`mailto:${customer.email}`}>
                   {customer.email}
                 </a>
               )}
               {!customer.phone && !customer.email && <p className="contact">등록된 연락처 없음</p>}
               <div className="profile-actions">
-                {customer.phone && (
+                {customer.phone && (inDemo() ? <span>{customer.phone}</span> :
                   <a className="call-customer" href={`tel:${customer.phone}`}>
                     <Phone size={16} /> 전화하기 <span>{customer.phone}</span>
                   </a>

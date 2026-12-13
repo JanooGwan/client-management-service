@@ -301,3 +301,24 @@ body:has(.signed-in) {
   padding-block: 24px;
   text-align: center;
 }
+
+.signed-in:has(> .demo-strip) { grid-template-rows: auto auto 1fr auto; }
+.demo-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 16px;
+  background: #def5f7;
+  border-radius: 20px;
+}
+.demo-strip > :first-child { margin-right: auto; }
+.demo-strip small { display: block; }
+.demo-strip button { min-height: 44px; border: 0; background: #fffdfa; }
+.demo-strip button:last-of-type { background: var(--ink); color: white; }
+@media (max-width: 480px) {
+  .demo-strip button { padding-inline: 10px; flex: 1; }
+  .demo-strip > :first-child { width: 100%; }
+  .workspace-nav a { flex-direction: column; gap: 2px; padding-block: 4px; }
+}

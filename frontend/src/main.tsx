@@ -1,3 +1,4 @@
+import { Demo } from "./Demo";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CalendarDays, LogOut, MessageSquare, UsersRound } from "lucide-react";
@@ -121,7 +122,9 @@ function App() {
           </div>
         )}
       </header>
+      {user?.token.includes(".") && <Demo key={user.token} user={user} />}
       {action.error && <p role="alert">{action.error}</p>}
+      {user && !user.token.includes(".") && route === "customers" && <Demo key={user.token} user={user} />}
       {user && (
         <nav className="workspace-nav" aria-label="주 메뉴">
           <a
