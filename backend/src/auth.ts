@@ -7,7 +7,7 @@ import { z } from 'zod';
 const deriveKey = promisify(scrypt);
 const credentials = z.strictObject({
   email: z.email().max(254).transform(value => value.toLowerCase()),
-  password: z.string().min(12).max(128)
+  password: z.string().min(8).max(128)
 });
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 
