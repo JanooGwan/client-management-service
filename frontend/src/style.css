@@ -379,7 +379,7 @@ textarea {
 }
 .input-icon:focus-within {
   border-color: var(--forest);
-  box-shadow: inset 0 0 0 1px var(--forest);
+  box-shadow: 0 0 0 1px var(--forest);
 }
 .input-icon input:focus-visible {
   outline: none;
