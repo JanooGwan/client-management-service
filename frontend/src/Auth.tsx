@@ -11,6 +11,8 @@ import {
 import { api, session } from "./data";
 import { useAction } from "./ui";
 
+const minPasswordLength = 8;
+
 function ArchiveArt() {
   return (
     <aside className="archive-art" aria-label="고객 수첩 소개">
@@ -107,10 +109,10 @@ export default function Auth() {
                   autoComplete={register ? "new-password" : "current-password"}
                   value={pass}
                   onChange={(e) => setPass(e.target.value)}
-                  minLength={register ? 12 : 1}
+                  minLength={minPasswordLength}
                   maxLength={128}
                   required
-                  placeholder={register ? "12자 이상 입력" : "비밀번호 입력"}
+                  placeholder={register ? `${minPasswordLength}자 이상 입력` : "비밀번호 입력"}
                 />
                 <button
                   type="button"
