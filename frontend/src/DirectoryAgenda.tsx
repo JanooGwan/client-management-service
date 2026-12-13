@@ -38,7 +38,7 @@ export default function DirectoryAgenda({ version }: { version: number }) {
         </div>
       </section>
       <section className="desk-agenda">
-        <h2><a href="#events">오늘부터의 일정 <ArrowUpRight size={18} /></a></h2>
+        <h2><a href="#events">오늘과 다음 일정 <ArrowUpRight size={18} /></a></h2>
         {!data ? <Status error={error} retry={() => setRetry(n => n + 1)} /> : data.length ? (
           <>
           <ul className={expanded ? "expanded" : ""}>{data.map(item => (
@@ -53,7 +53,7 @@ export default function DirectoryAgenda({ version }: { version: number }) {
             </button>
           )}
           </>
-        ) : <p>등록된 일정이 없습니다.</p>}
+        ) : <p>오늘부터 등록된 일정이 없습니다.</p>}
       </section>
     </aside>
   );

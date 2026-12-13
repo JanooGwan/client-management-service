@@ -30,8 +30,8 @@ export default function ConsultationBrief({ customer, edit }: Props) {
         <p key={e.id}><strong>{dateTime(e.starts_at!)}</strong> · {e.title}</p>
       )) : <p>다가오는 일정이 없어요.</p>}
 
-      <h3>최근 상담 핵심 문장</h3>
-      <small>최근 메모 5건에서 이 기기가 고른 문장이에요. 외부 AI 서비스로 전송하지 않아요.</small>
+      <h3>상담 메모 요약</h3>
+      <small>이 기기에서 최근 메모 5건을 읽고 핵심 문장을 골라요. 메모를 외부 AI 서비스로 보내지 않아요.</small>
       {summary.length ? summary.map(s => (
         <blockquote key={s.text}>
           <small>{dateTime(s.consulted)}</small>
@@ -39,8 +39,8 @@ export default function ConsultationBrief({ customer, edit }: Props) {
         </blockquote>
       )) : <p>상담 메모를 남기면 핵심 문장을 볼 수 있어요.</p>}
 
-      <h3>후속 일정 제안</h3>
-      {!suggestions.length && <p>예정된 약속을 찾지 못했어요. 메모에 ‘내일 오후 3시 갱신 상담’처럼 적어 보세요.</p>}
+      <h3>다음 일정 추천</h3>
+      {!suggestions.length && <p>메모에서 다음 일정을 찾지 못했어요. 메모에 ‘내일 오후 3시 갱신 상담’처럼 적어 보세요.</p>}
       {suggestions.map(s => {
         const start = Date.parse(s.start);
         const end = start + 30 * 60_000;
@@ -49,7 +49,7 @@ export default function ConsultationBrief({ customer, edit }: Props) {
           <article key={s.start}>
             <strong>{dateTime(s.start)} · 30분</strong>
             <p>{s.text}</p>
-            {s.defaultTime && <small>시간 미지정 · 오전 10시(한국 시간)를 제안해요.</small>}
+            {s.defaultTime && <small>메모에서 시간을 찾지 못해 오전 10시(한국 시간)를 추천해요.</small>}
             {clash && <p>같은 시간에 등록된 일정이 있어요 · {clash.title}</p>}
             {!clash && <button onClick={() => edit({ kind: "events", customer, draft: {
               title: /전화|연락|통화/.test(s.text) ? "후속 연락" : /서류/.test(s.text) ? "서류 확인" : "후속 상담", starts_at: s.start, ends_at: new Date(end).toISOString()
@@ -57,7 +57,7 @@ export default function ConsultationBrief({ customer, edit }: Props) {
           </article>
         );
       })}
-      {!!suggestions.length && <small>메모의 날짜는 한국 시간 기준으로 해석했어요. 저장 전에 날짜와 시간을 확인하세요.</small>}
+      {!!suggestions.length && <small>메모에 적힌 날짜는 한국 시간을 기준으로 계산했어요. 저장 전에 날짜와 시간을 확인하세요.</small>}
     </section>
   );
 }
