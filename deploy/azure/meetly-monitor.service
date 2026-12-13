@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Meetly health, containers, available memory, disk and backup age
+After=docker.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=55
+ExecStart=/usr/bin/python3 /usr/local/lib/meetly-deploy/monitor.py
