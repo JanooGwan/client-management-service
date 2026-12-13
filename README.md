@@ -19,7 +19,13 @@ npm run dev
 
 개발 서버는 5173번 포트에서 열리며 API와 인증 요청을 같은 컴퓨터의 3000번 포트로 전달한다. 회원가입 후 로그인하면 고객, 상담 메모, 할 일, 일정을 관리할 수 있다. 로그인 세션은 브라우저 탭의 세션 저장소에 보관하고, 고객 정보는 API로 조회한다. 명단과 상담 요약 테스트는 `npm test`, 빌드와 타입 검사는 `npm run build`, 빌드 결과의 로컬 확인은 `npm run preview`를 사용한다.
 
-## Codex에서 gstack 사용하기
+## Meetly 기획 시작하기
+
+새 기능을 기획할 때는 [grill-me](.agents/skills/grill-me/SKILL.md)를 기본으로 사용한다. 두 스킬 파일이 저장소에 포함되어 있어 별도 설치가 필요 없다. “월간 문자 발송 전에 해지 고객을 한 번 더 확인하는 기능을 기획해 줘”처럼 요청하거나 `$grill-me`를 직접 호출할 수 있다.
+
+[Matt Pocock의 원본](https://github.com/mattpocock/skills/tree/7dd7987c1ed67ba8703b93955830fc755546ec21/skills/productivity)은 사용자가 직접 호출하면 `grilling`으로 인터뷰를 시작한다. Meetly에서는 기획 요청에 자동으로 적용하도록 진입점을 수정했다. [인터뷰 절차](.agents/skills/grilling/SKILL.md)는 원본을 유지한다. 저장소에서 확인할 수 있는 사실을 먼저 조사하고, 결정할 질문마다 추천안을 제시한다. 앞선 답변에 따라 달라지는 질문은 다음 차례에 묻는다.
+
+## 선택 사항 · Codex에서 gstack 사용하기
 
 새 개발 환경에서는 저장소 루트에서 아래 명령을 실행한다. 프로젝트의 `.agents/skills`에 gstack Core를 설치하며, 설치 파일과 로컬 경로에 연결된 링크는 Git에서 제외한다.
 
@@ -30,7 +36,7 @@ git clone https://github.com/garrytan/gstack.git .agents/skills/gstack &&
 .agents/skills/gstack/setup --status
 ```
 
-이 저장소에서 새 Codex 세션을 열고 `$office-hours`로 시작한다. 첫 주제는 월간 사은품 문자다. 가상 고객으로 발송 대상과 제외 사유를 확인하고, 상담사가 그달 본문을 승인하지 않았을 때의 보류 흐름을 검토한다. 이 설치에서는 Chromium을 생략하므로 브라우저를 구동하는 QA에는 별도 설치가 필요하다. [gstack 공식 설치 안내](https://github.com/garrytan/gstack/blob/main/docs/hosts.md)
+기획 이후 검토와 QA에 필요한 gstack 스킬을 선택해 사용한다. 이 설치에서는 Chromium을 생략하므로 브라우저를 구동하는 QA에는 별도 설치가 필요하다. [gstack 공식 설치 안내](https://github.com/garrytan/gstack/blob/main/docs/hosts.md)
 
 ## Codex에서 한국어 문구 다듬기
 
