@@ -94,6 +94,7 @@ body:has(.signed-in) {
   margin-bottom: 22px;
 }
 .contact-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.contact-cards > button { width: auto; }
 .book-contact { position: relative; min-width: 0; }
 .quick-note {
   position: absolute;
@@ -294,7 +295,7 @@ body:has(.signed-in) {
   .desk-agenda ul { margin: 0; }
   .desk-agenda li { margin: 0; padding: 8px 0; border-color: #bedcdf; }
   .desk-agenda ul:not(.expanded) li + li { display: none; }
-  .agenda-toggle { display: flex; border: 0; width: 100%; border-top: 1px solid #bedcdf; border-radius: 0; }
+  .agenda-toggle { display: flex; margin-inline: auto; border: 0; }
   .contact-card { grid-template-columns: minmax(0, 1fr); }
   .contact-card > svg { display: none; }
   .quick-note { top: 5px; right: 5px; }
@@ -392,7 +393,7 @@ body:has(.signed-in) {
 .demo-strip > button { min-height: 44px; border: 0; background: #fffdfa; }
 .demo-strip > button:last-of-type { background: var(--ink); color: white; }
 @media (max-width: 480px) {
-  .demo-strip > button { padding-inline: 10px; flex: 1; }
+  .demo-strip > button { padding-inline: 10px; }
   .demo-strip > :first-child { width: 100%; }
   .workspace-nav a { flex-direction: column; gap: 2px; padding-block: 4px; }
 }

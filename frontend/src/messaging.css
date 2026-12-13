@@ -82,6 +82,10 @@
   display: grid;
   gap: 1rem;
 }
+.message-confirm .row-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 .message-confirm blockquote {
   margin: 0;
   border-left: 2px solid var(--line);
@@ -103,7 +107,6 @@
   .message-panel { margin-top: 14px; gap: 12px; }
   .messaging .tabs { margin-block: 12px; }
   .message-panel .message-field textarea { height: 7.5em; }
-  .message-panel form > .primary { justify-self: stretch; }
   .messaging .tabs {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

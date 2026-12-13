@@ -42,6 +42,8 @@ button {
   border-radius: 30px;
   padding: 9px 16px;
   display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
   align-items: center;
   justify-content: center;
   gap: 7px;
@@ -407,7 +409,7 @@ textarea {
 .auth-inner .submit {
   min-height: 48px;
   margin-top: 5px;
-  justify-content: space-between;
+  gap: 12px;
   background: var(--forest);
   border-color: var(--forest);
 }
@@ -523,6 +525,7 @@ footer .brand {
   flex-wrap: wrap;
 }
 .tabs button {
+  width: auto;
   min-height: 44px;
   padding: 8px 12px;
   border: 0;
