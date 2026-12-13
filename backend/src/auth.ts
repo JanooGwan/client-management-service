@@ -44,7 +44,17 @@ export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
     if (!result.rowCount) return reply.code(409).send({ error: '이미 등록된 계정입니다.' });
     return reply.code(201).send(result.rows[0]);
   });
+  // Keep a separate budget for each normalized account, including unknown addresses.
+  const accountLimit = app.createRateLimit({
+    max: 5, timeWindow: '1 minute',
+    keyGenerator: req => digest(credentials.parse(req.body).email)
+  });
   app.post('/auth/login', limited, async (req, reply) => {
+    const limit = await accountLimit(req);
+    if (!limit.isAllowed && limit.isExceeded) {
+      return reply.header('Retry-After', Math.max(1, limit.ttlInSeconds))
+        .code(429).send({ error: '잠시 후 다시 시도하세요.' });
+    }
     const { email, password } = credentials.parse(req.body);
     const result = await pool.query('SELECT id, password_hash FROM accounts WHERE email = $1', [email]);
     const user = result.rows[0];

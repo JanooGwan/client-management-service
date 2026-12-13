@@ -1,0 +1,19 @@
+name: Meetly public health
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,37 * * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    if: github.event_name == 'workflow_dispatch' || vars.MEETLY_UPTIME_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 deploy/azure/monitor.py --public

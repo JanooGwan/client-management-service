@@ -34,3 +34,75 @@ curl -fsS https://meetly.r-e.kr/health
 - 오래된 이미지 태그는 자동 삭제하지 않는다. `sudo docker system df`로 디스크를 확인하고 운영 중인 이미지와 복구용 `meetly-local:deploy-rollback`을 보존한다.
 
 [GitHub Actions 실행 조회](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow) · [Compose 파일과 프로젝트 선택](https://docs.docker.com/reference/cli/docker/compose/) · [Compose 서비스 교체 옵션](https://docs.docker.com/reference/cli/docker/compose/up/)
+
+## 선택 사항 · 환경 파일 암호화
+
+Ubuntu에서 age 1.1 이상과 Docker Compose v2를 사용한다. 배포 서비스가 동작할 때만 호스트 키로 `/etc/meetly/prod.env.age`를 복호화한다. 원래 경로에는 `/run/meetly-env/prod.env`를 가리키는 링크만 남는다. /run이 tmpfs인지 확인한다. 배포 종료 시 임시 파일을 삭제하며, 강제 종료에 대비해 systemd도 정리한다. 자동 배포가 아닌 수동 명령이 강제 종료되면 아래 도우미의 cleanup을 실행한다.
+
+이 방식은 파일 단독 유출에 대비한다. 같은 VM의 root나 Docker 권한, 디스크 전체 및 스냅샷 유출까지 보호하지 않는다. Docker는 전달받은 환경값을 메타데이터에 보관한다. 키는 Git과 DB 백업에 넣지 말고 별도 보안 저장소에 보관한다. 실제 외부 API 키를 활성화하기 전에는 별도 비밀 저장소와 관리 ID 사용을 검토한다. 과거 유출이 의심되는 키는 제공자에서 폐기·교체한다.
+
+1. 현재 앱이 사용하는 파일이 root 소유 600인 `/etc/meetly/prod.env`인지 확인한다. 다른 프로그램도 파일을 읽거나 컨테이너에 파일 자체를 마운트한다면 전환하지 않는다. 환경 파일의 암호화된 복구 사본을 VM 밖에서 확인한다.
+2. 타이머를 일시 중지하고 실행 중인 배포가 끝난 후 이 버전의 deploy.py install을 다시 실행한다. 기존 옵션을 유지한다. 설치가 타이머를 다시 켜므로 전환 전 다시 일시 중지한다.
+3. 아래 activate는 원본이 암호화 후 복호화한 값과 일치할 때만 원본 경로를 링크로 교체한다. 호스트 키는 `/etc/meetly/env.key`다. 기존 디스크·백업에서 평문 흔적까지 지우지는 않는다.
+
+```sh
+sudo apt-get install age
+findmnt -n -o FSTYPE /run
+sudo systemctl disable --now meetly-deploy.timer
+sudo systemctl is-active meetly-deploy.service
+# 서비스가 inactive일 때만 계속한다.
+sudo python3 /usr/local/lib/meetly-deploy/secret_env.py activate
+sudo python3 /usr/local/lib/meetly-deploy/secret_env.py run -- test -s /etc/meetly/prod.env
+sudo systemctl start meetly-deploy.service
+sudo systemctl enable --now meetly-deploy.timer
+```
+
+수동 Compose 작업은 `sudo python3 /usr/local/lib/meetly-deploy/secret_env.py run -- docker compose …`로 감싼다. 값이 출력되는 config와 inspect 원문은 공유하지 않는다. 교체는 root 전용 /run 안에 완성된 새 파일을 준비하고 `rotate /run/새파일` 후 원본을 정리한다. 키 교체는 앱을 새로 생성해야 반영된다. 같은 이미지일 때 배포 타이머는 앱을 교체하지 않는다. 암호화 해제 복구 시 타이머를 멈추고 077 umask의 root 셸에서 age로 별도 임시 파일에 복호화한 후 성공한 경우에만 링크를 원자적으로 교체한다.
+
+[age 사용법](https://github.com/FiloSottile/age) · [Compose env_file](https://docs.docker.com/reference/compose-file/services/#env_file)
+
+## 백업과 상태 검사 설치
+
+**운영 VM에서 별도로 설치해야 한다.** main 이미지가 바뀌어도 호스트의 Python 스크립트와 타이머는 자동으로 바뀌지 않는다. Ubuntu, Docker Compose v2, PostgreSQL 17 공식 이미지와 기본 컨테이너 이름을 기준으로 한다. 운영자만 수정 가능한 검토된 코드에서 실행한다. 기존 파일이 있으면 먼저 설정과 경로를 비교한다.
+
+1. VM과 분리된 신뢰할 수 있는 복구 장치에서 `age-keygen -o meetly-recovery.key`를 실행한다. 해당 개인키의 복구 사본도 별도로 보관한다. `age-keygen -y meetly-recovery.key > backup.pub`로 만든 공개키 한 줄만 VM으로 복사한다. 배포용 env.key와 공유하지 않는다.
+2. VM에서 DB 컨테이너가 `meetly-prod-db-1`이고 올바른 POSTGRES_DB와 로컬 소켓 인증을 사용하며, 앱과 Caddy가 각각 `meetly-prod-app-1`, `meetly-caddy`인지 확인한다. 이름이 다르면 설치 전 backup.sh와 monitor.py의 대상을 맞춘다. 설치 경로는 저장소 루트다.
+
+```sh
+sudo apt-get install age
+sudo install -o root -g root -m 600 ~/backup.pub /etc/meetly/backup.pub
+sudo bash deploy/azure/install-ops.sh
+sudo systemctl list-timers 'meetly-*'
+sudo journalctl -u meetly-backup -u meetly-monitor -n 20 --no-pager
+```
+
+설치 직후 첫 백업을 실행한다. 이후 매일 한국 시간 03시 10분에 DB를 읽고 표준 출력에서 age로 바로 암호화한다. 로그인 세션 행을 제외한다. /var/backups/meetly 안에서 새 백업 완료 후 전용 이름의 14일 초과 백업만 정리한다. 보관 기간은 시범 운영 기본값이다. 백업 실패 시 만료 삭제도 멈춘다. 실패와 작업 지연을 포함하면 하루 이상의 데이터 손실이 가능하다.
+
+**VM 고장에도 복구하려면** 매일 별도 저장소에 암호문을 복사하고 해당 저장소의 만료 및 삭제 권한도 관리해야 한다. 외부 복사는 포함하지 않았다. 첫 백업과 이후 월 1회 이상, 버전 변경 전에는 복구 장치에서 아래 검사를 수행한다. 개인키를 VM에 올리지 않는다.
+
+```sh
+bash deploy/azure/restore-check.sh "$BACKUP_FILE" "$RECOVERY_KEY_FILE"
+```
+
+위 두 변수에 각각 암호문과 복구 개인키의 경로를 지정한다. 복구 장치에는 age와 Docker, PostgreSQL 17 이미지가 필요하다. 운영 사본은 신뢰할 수 있는 경로로 전달한 것만 사용한다. 복호화한 DB가 임시 Docker 볼륨에 기록되므로 암호화된 디스크에서 검사한다. 외부 연결이 없는 새 컨테이너에만 복원하고, 스키마와 세션 행 부재를 확인한 뒤 컨테이너와 임시 볼륨을 없앤다. 호스트 강제 종료 시 잔여 볼륨을 점검한다.
+
+실제 장애 복구는 별도 승인 후 새 DB에 진행한다. 앱·예약 작업을 중지하고 기존 DB를 보존한다. 삭제·수신 거부 이력과 복원 시점 이후의 발송 결과를 대조한 뒤 누락된 삭제와 수신 거부를 먼저 재적용한다. 중복 발송 위험이 해소될 때까지 발송 키를 연결하지 않는다. 계정 경계, 건수와 건강 상태를 확인한 뒤 서비스 연결 대상을 전환한다.
+
+### 모니터링
+
+- 2분마다 로컬 /health와 앱·DB·Caddy 컨테이너를 확인한다. 건강 상태 확인이 실패하면 5초 후 한 번 더 확인한다. 가용 RAM이 96MiB 또는 총량의 10% 중 더 큰 값 미만이거나 /var 여유가 2GiB 미만, 백업이 없거나 26시간 경과 시 비정상으로 기록한다. 임계치는 1GiB급 VM의 초기값이다.
+- `sudo journalctl -u meetly-monitor.service --since today`에서 health_failed, low_memory, low_disk, backup_overdue, 서비스별 down·oom·unknown을 확인한다. 현재 Docker 상태만 읽으므로 재시작이 끝난 순간적인 OOM은 놓칠 수 있다. 호스트 정지 시 로컬 기록도 멈춘다. 백업 시각 검사는 복구 가능성을 보장하지 않는다.
+- 외부 확인은 GitHub Actions의 Meetly public health에서 수동 실행한다. 저장소 Actions 변수 MEETLY_UPTIME_ENABLED를 true로 설정하면 기본 브랜치에서 매시 07분·37분에 HTTPS /health를 확인한다. 장애를 GitHub 실행 실패로 표시하며 알림 수신은 사용자 Actions 알림 설정을 확인한다. 이메일·FCM 직접 전송은 없다. GitHub 예약은 지연되거나 공개 저장소 장기 비활동 시 중단될 수 있다. [예약 실행 조건](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+- 타이머 해제는 `sudo systemctl disable --now meetly-backup.timer meetly-monitor.timer`로 한다. 기존 백업은 유지한다.
+
+### 가상 데이터 검증
+
+```sh
+python3 -m unittest discover -s deploy/azure -v
+bash deploy/azure/test-backup.sh
+python3 deploy/azure/monitor.py --public
+```
+
+첫 두 명령에는 Docker Compose와 age가 필요하다. 복구 실험은 일회용 DB에 마이그레이션을 적용하고 가상 고객, 계약, 메모의 연결과 세션 제외를 확인한다. 고의로 손상한 파일을 테스트할 때 age 오류가 출력될 수 있다. 마지막 명령은 공개 HTTPS 엔드포인트만 조회한다.
+
+[pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html) · [age](https://github.com/FiloSottile/age)

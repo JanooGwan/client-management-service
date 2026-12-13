@@ -52,6 +52,8 @@ git clone https://github.com/garrytan/gstack.git .agents/skills/gstack &&
 
 운영 VM에 배포 타이머를 한 번 설치하면 GitHub Actions가 검사하고 게시한 이미지를 받아 앱을 교체한다. [최초 설치와 복구 방법](deploy/azure/README.md)
 
+[환경 파일 암호화와 백업·모니터링 설치](deploy/azure/README.md)는 VM에서 별도로 진행한다. 실고객 데이터를 입력하기 전에 [API 권한과 개인정보 보관 검토](docs/privacy-review.md)를 확인한다.
+
 ## Render에 무료 데모 배포하기
 
 Render는 저장소 루트의 [Dockerfile](Dockerfile)로 웹을 빌드하고 Ubuntu 24.04 LTS에서 Node.js 24로 API와 웹을 실행한다. 로컬에서도 저장소 루트에서 `docker build -t meetly-crm .`로 같은 이미지를 만들 수 있다.
