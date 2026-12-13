@@ -82,6 +82,10 @@
   display: grid;
   gap: 1rem;
 }
+.message-confirm .row-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 .message-confirm blockquote {
   margin: 0;
   border-left: 2px solid var(--line);

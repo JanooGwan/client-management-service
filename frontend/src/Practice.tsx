@@ -76,12 +76,15 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
           <p>{source === "sample" ? "가상 고객" : book} · {purpose === "promotion" ? "광고·사은품 안내" : "계약 안내"}</p>
           <blockquote>{body}</blockquote>
           <CurrentAudience customers={preview.customers} purpose={purpose} numberCount={preview.count} />
-          {!done && (preview.count ? (
-            <button className="primary" disabled={action.busy} onClick={check}>가상 발송하기</button>
-          ) : <p>이번 발송 조건에 맞는 고객이 없어요.</p>)}
-          <button disabled={action.busy} onClick={() => { setDone(false); setPreview(undefined); action.clearError(); }}>
-            {done ? "다시 연습하기" : "명단·문구 수정"}
-          </button>
+          {!preview.count && <p>이번 발송 조건에 맞는 고객이 없어요.</p>}
+          <div className="row-actions">
+            <button disabled={action.busy} onClick={() => { setDone(false); setPreview(undefined); action.clearError(); }}>
+              {done ? "다시 연습하기" : "명단·문구 수정"}
+            </button>
+            {!done && preview.count > 0 && (
+              <button className="primary" disabled={action.busy} onClick={check}>가상 발송하기</button>
+            )}
+          </div>
         </div>
       )}
     </section>
