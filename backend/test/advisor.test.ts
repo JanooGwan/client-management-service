@@ -65,6 +65,22 @@ test('체험 수첩의 데이터와 발송 권한 분리', async t => {
   await request('POST', '/api/messaging/send', 409, demo, { purpose: 'notice', body: '연습', requestId: randomUUID() });
   assert.equal(calls, 0);
 
+  await t.test('홈에서 자신의 미완료 할 일만 조회하고 완료한다', async () => {
+    const open = '/api/open-tasks';
+    const tasks = await request('GET', open, 200, demo);
+    assert.equal(tasks.length, 3);
+    assert.ok(tasks[0].customer_name);
+    assert.equal((await request('GET', open + '?limit=1&offset=1', 200, demo))[0].id, tasks[1].id);
+    assert.deepEqual(await request('GET', open, 200, owner), []);
+    const finish = open + '/' + tasks[0].id + '/complete';
+    await request('POST', finish, 404, other);
+    await request('POST', finish, 204, demo);
+    assert.equal((await request('GET', open, 200, demo)).length, 2);
+    const [monthly] = await request('GET', '/api/monthly-schedules', 200, demo);
+    const preview = '/api/monthly-schedules/' + monthly.id + '/' + monthly.month + '/preview';
+    assert.equal((await request('GET', preview, 200, demo)).count, 20);
+  });
+
   await request('DELETE', '/api/demo', 204, demo);
   await request('GET', '/api/customers', 403, demo);
   assert.equal((await list(owner))[0].id, real.id);
