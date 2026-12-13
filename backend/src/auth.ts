@@ -12,18 +12,24 @@ const credentials = z.strictObject({
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 
 declare module 'fastify' {
-  interface FastifyRequest { accountId: string }
+  interface FastifyRequest { accountId: string; ownerId: string }
 }
 
 export function authenticate(pool: pg.Pool) {
   return async (request: FastifyRequest) => {
-    const token = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.authorization ?? '')?.[1];
-    if (token) {
-      const session = await pool.query(
-        'SELECT account_id FROM sessions WHERE token_hash = $1 AND expires_at > now()', [digest(token)]
-      );
+    const match = /^Bearer ([a-f0-9]{64})(?:\.([a-f0-9-]{36}))?$/i.exec(request.headers.authorization ?? '');
+    if (match) {
+      const [, token, demoId] = match;
+      const session = await pool.query(`
+        SELECT s.account_id, d.id AS demo_id FROM sessions s
+        LEFT JOIN accounts d ON d.demo_owner=s.account_id AND d.id::text=$2
+        WHERE s.token_hash=$1 AND s.expires_at>now()`, [digest(token), demoId ?? null]);
       if (session.rowCount) {
-        request.accountId = session.rows[0].account_id;
+        const { account_id, demo_id } = session.rows[0];
+        // A stale demo tab must never fall back to the owner's live book.
+        if (demoId && !demo_id) throw Object.assign(new Error(), { statusCode: 403 });
+        request.ownerId = account_id;
+        request.accountId = demo_id ?? account_id;
         return;
       }
     }
@@ -56,7 +62,7 @@ export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
         .code(429).send({ error: '잠시 후 다시 시도하세요.' });
     }
     const { email, password } = credentials.parse(req.body);
-    const result = await pool.query('SELECT id, password_hash FROM accounts WHERE email = $1', [email]);
+    const result = await pool.query('SELECT id, password_hash FROM accounts WHERE email = $1 AND demo_owner IS NULL', [email]);
     const user = result.rows[0];
     const [salt, stored] = (user?.password_hash ?? '0'.repeat(32) + ':' + '0'.repeat(128)).split(':');
     const key = await deriveKey(password, salt, 64) as Buffer;
@@ -72,7 +78,7 @@ export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
     return { token, expires_at: session.rows[0].expires_at };
   });
   app.post('/auth/logout', { preHandler: authenticate(pool) }, async (req, reply) => {
-    await pool.query('DELETE FROM sessions WHERE token_hash = $1', [digest(req.headers.authorization!.slice(7))]);
+    await pool.query('DELETE FROM sessions WHERE token_hash = $1', [digest(req.headers.authorization!.slice(7).split('.')[0])]);
     return reply.code(204).send();
   });
 }
