@@ -508,10 +508,12 @@ export default function MonthlyMessages({
   senderReady,
   sender,
   onDispatch,
+  onPractice,
 }: {
   senderReady: boolean;
   sender?: Sender;
   onDispatch: () => void;
+  onPractice: (schedule: Schedule) => void;
 }) {
   const [version, setVersion] = useState(0);
   const [choice, setChoice] = useState<DialogChoice | "create" | null>(null);
@@ -600,6 +602,7 @@ export default function MonthlyMessages({
                 )}
               </div>
               <div className="monthly-controls">
+                <button onClick={() => onPractice(s)}>이 일정으로 연습</button>
                 {editable && (
                   <button
                     onClick={() => setChoice({ kind: "approval", schedule: s })}
