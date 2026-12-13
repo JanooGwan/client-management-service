@@ -92,7 +92,7 @@ export default function ContactImport({
           return;
         }
         throw new Error(
-          "연락처를 열 수 없습니다. 이 페이지를 지원 브라우저에서 직접 열거나 고객을 직접 입력하세요.",
+          "주소록을 열 수 없습니다. 연락처 선택을 지원하는 브라우저에서 이 페이지를 직접 열거나 연락처를 직접 입력하세요.",
         );
       }
       if (!Array.isArray(records))
@@ -106,7 +106,7 @@ export default function ContactImport({
       setChoices(next);
       setFeedback(
         skipped
-          ? `이름 또는 국내 휴대전화 번호를 확인할 수 없는 연락처 ${skipped}개를 제외했습니다.`
+          ? `연락처 ${skipped}개는 이름이나 국내 휴대전화 번호를 확인할 수 없어 제외했습니다.`
           : "",
       );
     });
@@ -148,8 +148,7 @@ export default function ContactImport({
         {available ? (
           <>
             <p>
-              휴대폰 주소록에서 고객을 선택하세요. 이름과 국내 휴대전화 번호를
-              확인한 뒤 저장할 수 있습니다.
+              휴대폰 주소록에서 고객을 선택하세요. 이름과 국내 휴대전화 번호를 확인한 뒤 저장할 수 있습니다.
             </p>
             <button
               className={choices.length ? "" : "primary"}
@@ -173,7 +172,7 @@ export default function ContactImport({
         {choices.length > 0 && (
           <>
             <p className="muted">
-              고객마다 등록할 번호를 하나씩 선택하세요. 한 번에 최대 200명을
+              고객별로 번호를 하나씩 선택하세요. 한 번에 200명까지
               가져올 수 있습니다.
             </p>
             <ul className="import-choices">
@@ -194,7 +193,7 @@ export default function ContactImport({
                   </label>
                   {row.phones.length > 1 ? (
                     <select
-                      aria-label={row.name + "의 등록할 전화번호"}
+                      aria-label={row.name + " 고객의 전화번호 선택"}
                       value={row.phone}
                       disabled={!row.selected || action.busy}
                       onChange={(e) => update(i, { phone: e.target.value })}
