@@ -24,15 +24,22 @@ export async function issueLogin(pool: pg.Pool, req: FastifyRequest, reply: Fast
     const valid = await client.query('SELECT id FROM accounts WHERE id=$1 AND password_hash=$2 FOR SHARE',
       [user.id, user.password_hash]);
     if (!valid.rowCount) throw Object.assign(new Error(), { statusCode: 401 });
-    await client.query('DELETE FROM remembered_logins WHERE expires_at <= now() OR secret_hash=$1', [read(req)]);
+    const previous = read(req);
+    if (remember || previous) {
+      await client.query('DELETE FROM remembered_logins WHERE expires_at <= now() OR secret_hash=$1', [previous]);
+    }
     await client.query('DELETE FROM sessions WHERE expires_at <= now()');
     const token = secret();
     const refresh = remember ? secret() : '';
     const loginId = remember ? (await client.query(
       'INSERT INTO remembered_logins(account_id,secret_hash) VALUES($1,$2) RETURNING id',
       [user.id, digest(refresh)])).rows[0].id : null;
-    const result = await client.query(`INSERT INTO sessions(token_hash,account_id,login_id,expires_at)
-      VALUES ($1,$2,$3,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id, loginId]);
+    // Keep the original, pre-migration session path for non-persistent clients.
+    const result = loginId
+      ? await client.query(`INSERT INTO sessions(token_hash,account_id,login_id,expires_at)
+          VALUES ($1,$2,$3,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id, loginId])
+      : await client.query(`INSERT INTO sessions(token_hash,account_id,expires_at)
+          VALUES ($1,$2,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id]);
     await client.query('COMMIT');
     write(reply, refresh, remember ? 30 * 86400 : 0);
     return { token, loginId, expires_at: result.rows[0].expires_at };
