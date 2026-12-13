@@ -1,3 +1,4 @@
+import CustomerExport from "./CustomerExport";
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { useRead } from "./data";
@@ -5,8 +6,8 @@ import { Status } from "./ui";
 
 export type Filters = Partial<Record<"contract" | "consent" | "product" | "inactiveDays" | "sort", string>>;
 
-export default function DirectoryFilters({ filters, change, version }: {
-  filters: Filters; change: (value: Filters) => void; version: number;
+export default function DirectoryFilters({ filters, change, version, q }: {
+  q: string; filters: Filters; change: (value: Filters) => void; version: number;
 }) {
   const count = Object.keys(filters).length;
   const [expanded, setExpanded] = useState(count > 0);
@@ -31,6 +32,7 @@ export default function DirectoryFilters({ filters, change, version }: {
         <SlidersHorizontal size={16} /> 필터{count ? " " + count : ""}
       </button>
       {count > 0 && <button onClick={() => change({})}>필터 초기화</button>}
+      <CustomerExport key={JSON.stringify([q, filters])} query={new URLSearchParams({ q, ...filters }).toString()} filtered={!!q.trim() || Object.keys(filters).some(key => key !== "sort")} />
       {expanded && <div className="filter-fields">
         <label>계약 상태
           <select {...field("contract")}>
