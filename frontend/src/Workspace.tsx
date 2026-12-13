@@ -1,3 +1,4 @@
+import DirectoryFilters, { type Filters } from "./DirectoryFilters";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -67,6 +68,8 @@ function Customers({
   refresh,
   edit,
   q,
+  filters,
+  filter,
   search,
   page,
   setPage,
@@ -74,6 +77,8 @@ function Customers({
 }: Common & {
   imported: (notice: string) => void;
   q: string;
+  filters: Filters;
+  filter: (value: Filters) => void;
   search: (q: string) => void;
   page: number;
   setPage: (p: number) => void;
@@ -81,11 +86,12 @@ function Customers({
   const title = useRef<HTMLHeadingElement>(null);
   const [comparing, setComparing] = useState(false);
   const [importing, setImporting] = useState(false);
-  const { data, error } = useRead<Customer[]>(
-    paged("/api/customers?q=" + encodeURIComponent(q), page),
+  const { data, error } = useRead<(Customer & { last_consulted_at: string | null })[]>(
+    paged("/api/customers?" + new URLSearchParams({ q, ...filters }), page),
     version,
   );
-  const firstVisit = data?.length === 0 && !q && page === 0;
+  const searching = !!q || Object.keys(filters).length > 0;
+  const firstVisit = data?.length === 0 && !searching && page === 0;
   const addCustomer = () => edit({ kind: "customer" });
   const showAddInHeader = !data || data.length > 2;
   return (
@@ -104,13 +110,14 @@ function Customers({
         {!firstVisit && <SearchBox value={q} change={search} />}
         <DirectoryAgenda version={version} />
         <div className="book-results">
+          {!firstVisit && <DirectoryFilters filters={filters} change={filter} version={version} />}
           {!data ? <Status error={error} retry={refresh} /> : (
             <>
               {!data.length && !firstVisit && (
                 <Empty>
-                  {q ? "검색 결과가 없습니다." : "이 페이지에 고객이 없습니다."}
-                  <button onClick={() => q ? search("") : setPage(0)}>
-                    {q ? "검색어 지우기" : "처음으로"}
+                  {searching ? "검색 결과가 없습니다." : "이 페이지에 고객이 없습니다."}
+                  <button onClick={() => { search(""); filter({}); }}>
+                    {searching ? "전체 고객 보기" : "처음으로"}
                   </button>
                 </Empty>
               )}
@@ -123,6 +130,7 @@ function Customers({
                         {c.phone && <span>{c.phone}</span>}
                         {c.email && <span>{c.email}</span>}
                         {!c.phone && !c.email && <span>연락처 미등록</span>}
+                        <span>{c.last_consulted_at ? "마지막 상담 " + new Date(c.last_consulted_at).toLocaleDateString("ko-KR") : "상담 기록 없음"}</span>
                       </div>
                       <ArrowUpRight size={18} aria-hidden="true" />
                     </a>
@@ -448,6 +456,7 @@ export default function Workspace({ route }: { route: string }) {
   const [editor, edit] = useState<Edit | null>(null),
     [version, setVersion] = useState(0),
     [q, setQ] = useState(""),
+    [filters, setFilters] = useState<Filters>({}),
     [page, setPage] = useState(0),
     [notice, setNotice] = useState("");
   const deleted = useRef(false);
@@ -484,11 +493,14 @@ export default function Workspace({ route }: { route: string }) {
         <Customers
           {...common}
           q={q}
+          filters={filters}
+          filter={value => { setFilters(value); setPage(0); }}
           page={page}
           setPage={setPage}
           imported={(message) => {
             setNotice(message);
             setQ("");
+            setFilters({});
             setPage(0);
             refresh();
           }}
@@ -506,9 +518,8 @@ export default function Workspace({ route }: { route: string }) {
             setNotice(editor.remove ? "삭제했습니다." : "저장했습니다.");
             edit(null);
             if (!id && editor.kind === "notes") {
-              // A quick note doesn't change the directory. Keep the current card in view.
               setNotice(`${editor.customer?.name} 고객의 상담 메모를 저장했습니다.`);
-              return;
+              if (filters.sort || filters.inactiveDays) setPage(0);
             }
             refresh();
             if (removed) {
