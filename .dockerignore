@@ -7,6 +7,15 @@
 !backend/migrations/**
 !frontend/
 !frontend/package*.json
+!frontend/core/
+!frontend/core/Cargo.toml
+!frontend/core/Cargo.lock
+!frontend/core/rust-toolchain.toml
+!frontend/core/build.sh
+!frontend/core/src/
+!frontend/core/src/**/*.rs
+!frontend/test/
+!frontend/test/*.ts
 !frontend/src/
 !frontend/src/**
 !frontend/public/
@@ -25,3 +34,6 @@
 **/*.pem
 **/*.dump
 **/*firebase-adminsdk*.json
+
+frontend/core/target
+frontend/generated

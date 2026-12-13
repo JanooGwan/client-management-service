@@ -9,7 +9,18 @@
 
 ## 웹 화면 실행
 
-프론트엔드는 React·TypeScript로 구현했다. [백엔드 안내](backend/README.md)에 따라 DB와 API를 시작한 뒤, 별도 터미널에서 다음 명령을 실행한다.
+React·TypeScript 웹에서 Rust 코드를 WebAssembly로 실행한다. Docker 빌드에는 도구 설치와 Rust·웹 테스트가 포함된다. 로컬에서 직접 개발할 때는 Node.js 24, [rustup](https://rustup.rs/)과 sh(Git Bash 등)를 준비하고 처음 한 번 아래 명령을 실행한다.
+
+```sh
+cd frontend/core
+rustup show
+cargo install wasm-bindgen-cli --version 0.2.105 --locked
+cd ../..
+```
+
+`frontend/core/rust-toolchain.toml`에서 Rust 1.89.0과 wasm32 타깃을 지정한다. 개발 서버 시작, 테스트, 빌드 때마다 `frontend/generated/`를 다시 만든다. 개발 서버가 떠 있는 동안 Rust 코드를 수정하면 `frontend`에서 `npm run build:core`를 실행하고 새로고침한다. Rust 단위 테스트는 `frontend/core`에서 `cargo test --locked`로 실행한다.
+
+[백엔드 안내](backend/README.md)에 따라 DB와 API를 시작한 뒤, 별도 터미널에서 다음 명령을 실행한다.
 
 ```sh
 cd frontend
