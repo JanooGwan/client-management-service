@@ -1,5 +1,5 @@
 import { Info, Phone, UsersRound } from "lucide-react";
-import MessageField from "./MessageField";
+import MessageField, { MessageExample } from "./MessageField";
 import { useState } from "react";
 import { api, current, inDemo, dateTime, LIMIT, paged, useRead } from "./data";
 import { Modal, Pages, Status, useAction } from "./ui";
@@ -52,7 +52,9 @@ async function pendingKey(payload: object) {
 function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
   const [purpose, setPurpose] = useState<Purpose>("notice");
   const [product, setProduct] = useState("");
-  const [body, setBody] = useState("");
+  const [drafts, setDrafts] = useState({ notice: "", promotion: "" });
+  const body = drafts[purpose];
+  const setBody = (value: string) => setDrafts(old => ({ ...old, [purpose]: value }));
   const [count, setCount] = useState<number | null>(null);
   const [last, setLast] = useState<Batch | null>(null);
   const action = useAction();
@@ -135,7 +137,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
             ? "계약을 유지 중인 고객에게 보내요."
             : "계약을 유지 중이고 광고 수신에 동의한 고객에게만 보내요."}
         </p>
-        <MessageField label="문자 내용" value={body} onChange={setBody} disabled={action.busy} />
+        <MessageField purpose={purpose} label="문자 내용" value={body} onChange={setBody} disabled={action.busy} />
         {purpose === "promotion" && sender.promotionReady === false && (
           <p>광고 문자를 보내려면 문자 발송 서비스를 연결하고 광고 발신자명과 무료 수신거부 번호를 등록해야 합니다.</p>
         )}
@@ -165,14 +167,14 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
               {sender.number || "발신번호 미등록"}
             </p>
             <blockquote>
-              {purpose === "promotion" && sender.promotionReady
+              <MessageExample text={purpose === "promotion" && sender.promotionReady
                 ? [
                     "(광고) " + sender.brand,
                     "문의 " + sender.number,
                     body.trim(),
                     "무료수신거부 " + sender.optOutNumber,
                   ].join("\n")
-                : body.trim()}
+                : body.trim()} />
             </blockquote>
             <p>보내기 직전에 계약 상태와 수신 조건을 다시 확인합니다.</p>
             {purpose === "promotion" && (

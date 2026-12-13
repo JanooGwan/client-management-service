@@ -1,4 +1,4 @@
-import MessageField from "./MessageField";
+import MessageField, { MessageExample } from "./MessageField";
 import { useEffect, useState } from "react";
 import { Bell, CalendarDays, Plus } from "lucide-react";
 import { api, inDemo, useRead } from "./data";
@@ -372,11 +372,11 @@ function ScheduleAction({
                 />
               ))}
             {kind === "approval" && !review ? (
-              <MessageField label={month + " 발송 문구"} value={body} onChange={setBody} autoFocus />
+              <MessageField purpose={s.purpose} label={month + " 발송 문구"} value={body} onChange={setBody} autoFocus />
             ) : (
               <div>
                 <strong>발송 문구</strong>
-                <p className="monthly-body">{formattedBody}</p>
+                <p className="monthly-body"><MessageExample text={formattedBody} /></p>
               </div>
             )}
             {inDemo() ? (
