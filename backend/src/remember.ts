@@ -59,7 +59,7 @@ export function refreshRoute(app: FastifyInstance, pool: pg.Pool) {
     const token = secret(), refresh = secret();
     const result = await pool.query(`WITH rotated AS (
       UPDATE remembered_logins SET secret_hash=$2
-      WHERE secret_hash=$1 AND expires_at>now() AND ($3='restore' OR id::text=$3)
+      WHERE secret_hash=$1 AND expires_at>now() AND id::text=$3
       RETURNING id,account_id,expires_at
     ), issued AS (
       INSERT INTO sessions(token_hash,account_id,login_id,expires_at)

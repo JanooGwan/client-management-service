@@ -53,28 +53,39 @@ if (typeof window !== "undefined") window.addEventListener("storage", event => {
 });
 
 let pending: Promise<void> | undefined;
-async function renew(previous: Session | null) {
+async function renew(previous: Session | null, loginId: string) {
+  const controller = new AbortController();
   const run = async () => {
     if (previous?.token !== current()?.token) return;
     const response = await fetch("/auth/refresh", {
       method: "POST",
-      headers: { "X-Meetly-Refresh": previous?.loginId || "restore" },
+      headers: { "X-Meetly-Refresh": loginId },
+      signal: controller.signal,
     });
     if (previous?.token !== current()?.token) return;
     if (response.status === 401) {
       if (previous) session(null);
+      try {
+        if (localStorage.getItem(remembered) === loginId) markLogin(null);
+      } catch { /* No local storage to clear. */ }
       return;
     }
     if (!response.ok) throw new Error("로그인을 갱신할 수 없습니다. 잠시 후 다시 시도하세요.");
     const next: Session = await response.json();
-    if (previous?.token !== current()?.token || (previous && previous.loginId !== next.loginId)) return;
+    if (previous?.token !== current()?.token || loginId !== next.loginId) return;
     const demoId = previous?.token.split(".")[1];
     if (demoId) next.token += "." + demoId;
     session(next);
   };
   pending ??= (async () => {
-    if (navigator.locks) await navigator.locks.request("meetly-refresh", run);
-    else await run();
+    // Bound both the cross-tab wait and fetch so a stalled tab cannot block sign-in.
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    try {
+      if (navigator.locks) await navigator.locks.request("meetly-refresh", { signal: controller.signal }, run);
+      else await run();
+    } finally {
+      window.clearTimeout(timeout);
+    }
   })()
     .finally(() => { pending = undefined; });
   return pending;
@@ -82,7 +93,8 @@ async function renew(previous: Session | null) {
 
 export async function restoreLogin() {
   try {
-    if (!current() && localStorage.getItem(remembered)) await renew(null);
+    const loginId = localStorage.getItem(remembered);
+    if (!current() && loginId) await renew(null, loginId);
   } catch { /* On a network error, keep the saved login for the next visit. */ }
 }
 
@@ -112,7 +124,7 @@ export async function api<T>(
     throw new Error("연결할 수 없습니다. 네트워크를 확인하세요.");
   }
   if (res.status === 401 && before?.loginId && (path.startsWith("/api/") || path === "/auth/logout")) {
-    await renew(before);
+    await renew(before, before.loginId);
     const next = current();
     if (next?.loginId === before.loginId && next.token !== token &&
         next.token.split(".")[1] === token?.split(".")[1]) {

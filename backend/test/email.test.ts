@@ -65,7 +65,7 @@ test('인증번호 범위와 만료, 재설정 후 전체 로그인 폐기', asy
     assert.equal(me.statusCode,res===b?200:401);
     const cookie = res.cookies[0];
     const refresh = await app.inject({method:'POST',url:'/auth/refresh',
-      headers:{cookie:cookie.name+'='+cookie.value,'x-meetly-refresh':'restore'}});
+      headers:{cookie:cookie.name+'='+cookie.value,'x-meetly-refresh':res.json().loginId}});
     assert.equal(refresh.statusCode,res===b?200:401);
   }
 });
