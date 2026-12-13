@@ -83,16 +83,47 @@ export async function senderStatus(db: Db, accountId: string, transport = config
     optOutNumber: sender?.optOutNumber ?? null, promotionReady: !!(transport && sender?.brand && sender.optOutNumber) };
 }
 
-const eligibleNumbers = `
-  SELECT DISTINCT normalize_kr_mobile(c.phone) AS number FROM customers c
-  WHERE c.account_id=$1 AND normalize_kr_mobile(c.phone) IS NOT NULL
-    AND ($4::text IS NULL OR normalize_kr_mobile(c.phone)=$4)
-    AND EXISTS (SELECT 1 FROM customer_contracts k
+// One eligibility rule drives dispatch, recipient counts and monthly exclusion reasons.
+const audienceCustomers = `
+  SELECT c.id, c.name, normalize_kr_mobile(c.phone) AS number, CASE
+    WHEN NOT EXISTS (SELECT FROM customer_contracts k
       WHERE k.account_id=c.account_id AND k.customer_id=c.id AND k.status='active'
         AND ($3::text IS NULL OR k.product=$3))
-    AND ($2='notice' OR (c.marketing_consent='consented'
-      AND NOT EXISTS (SELECT 1 FROM customers blocked WHERE blocked.account_id=c.account_id
-        AND blocked.marketing_consent='opted_out' AND normalize_kr_mobile(blocked.phone)=normalize_kr_mobile(c.phone))))`;
+      THEN CASE WHEN $3::text IS NULL THEN '유지 중인 계약 없음' ELSE '해당 상품의 유지 중인 계약 없음' END
+    WHEN normalize_kr_mobile(c.phone) IS NULL THEN '유효한 휴대전화 번호 없음'
+    WHEN $2='promotion' AND EXISTS (SELECT FROM customers blocked WHERE blocked.account_id=c.account_id
+      AND blocked.marketing_consent='opted_out' AND normalize_kr_mobile(blocked.phone)=normalize_kr_mobile(c.phone))
+      THEN '해당 번호 광고 수신 거부'
+    WHEN $2='promotion' AND c.marketing_consent <> 'consented' THEN '광고 수신 동의 미확인'
+    END AS reason
+  FROM customers c WHERE c.account_id=$1 AND ($4::text IS NULL OR normalize_kr_mobile(c.phone)=$4)`;
+
+const eligibleCustomers = `SELECT id, number FROM (${audienceCustomers}) audience WHERE reason IS NULL`;
+const eligibleNumbers = `SELECT DISTINCT number FROM (${eligibleCustomers}) eligible`;
+
+export async function monthlyPreview(db: Db, accountId: string, scheduleId: string, previousMonth: string, audience: Audience, includeCustomers: boolean) {
+  const customerColumn = includeCustomers ? `,
+      (SELECT COALESCE(json_agg(json_build_object('id', id, 'name', name, 'reason', reason)
+        ORDER BY name, id), '[]'::json) FROM current_audience) AS customers` : '';
+  const { rows } = await db.query(`
+    WITH current_audience AS (${audienceCustomers}), previous_attempts AS (
+      SELECT a.recipient_ids FROM monthly_occurrences o
+      JOIN message_campaigns c ON c.id=o.batch_id AND c.account_id=o.account_id
+      JOIN message_attempts a ON a.campaign_id=c.id AND a.outcome='accepted'
+      WHERE o.account_id=$1 AND o.schedule_id=$5 AND o.month=$6
+    ), previous_customers AS (
+      SELECT DISTINCT unnest(recipient_ids) AS id FROM previous_attempts
+    ), excluded AS (
+      SELECT p.id, COALESCE(c.name,'삭제된 고객') AS name, COALESCE(c.reason,'고객 정보 삭제') AS reason
+      FROM previous_customers p LEFT JOIN current_audience c USING (id)
+      WHERE c.id IS NULL OR c.reason IS NOT NULL
+    )
+    SELECT (SELECT count(DISTINCT number)::int FROM current_audience WHERE reason IS NULL) AS count,
+      CASE WHEN (SELECT bool_and(recipient_ids IS NOT NULL) FROM previous_attempts)
+        THEN COALESCE((SELECT json_agg(excluded ORDER BY name,id) FROM excluded),'[]'::json)
+      END AS excluded${customerColumn}`, [...eligibleParams(accountId, audience), scheduleId, previousMonth]);
+  return rows[0];
+}
 
 function eligibleParams(accountId: string, audience: Audience, phone: string | null = null) {
   return [accountId, audience.purpose, audience.product ?? null, phone];
@@ -182,7 +213,7 @@ export async function sendCampaign(pool: pg.Pool, accountId: string, input: Camp
     for (const [index, target] of claim.targets.entries()) {
       const sender = await readSender(pool, accountId);
       const isPromotion = campaign.purpose === 'promotion';
-      const eligible = await pool.query(eligibleNumbers, eligibleParams(accountId, campaign, target.number));
+      const eligible = await pool.query<{id: string}>(eligibleCustomers, eligibleParams(accountId, campaign, target.number));
       let outcome: Outcome | 'skipped' = 'skipped';
       let providerId: string | undefined;
       if (eligible.rowCount && sender?.number === claim.sender.number &&
@@ -197,8 +228,9 @@ export async function sendCampaign(pool: pg.Pool, accountId: string, input: Camp
           outcome = 'uncertain';
         }
       }
-      await pool.query('UPDATE message_attempts SET outcome=$3, provider_id=$4 WHERE campaign_id=$1 AND ordinal=$2',
-        [claim.id, index + 1, outcome, providerId ?? null]);
+      const recipients = source === 'monthly' && outcome === 'accepted' ? eligible.rows.map(row => row.id) : null;
+      await pool.query('UPDATE message_attempts SET outcome=$3, provider_id=$4, recipient_ids=$5 WHERE campaign_id=$1 AND ordinal=$2',
+        [claim.id, index + 1, outcome, providerId ?? null, recipients]);
     }
   }
   const result = await getCampaign(pool, accountId, campaign.requestId);

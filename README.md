@@ -16,6 +16,19 @@ npm run dev
 
 개발 서버는 5173번 포트에서 열리며 API와 인증 요청을 같은 컴퓨터의 3000번 포트로 전달한다. 회원가입 후 로그인하면 고객, 상담 메모, 할 일, 일정을 관리할 수 있다. 로그인 세션은 브라우저 탭의 세션 저장소에 보관하고, 고객 정보는 API로 조회한다. 빌드와 타입 검사는 `npm run build`, 빌드 결과의 로컬 확인은 `npm run preview`를 사용한다.
 
+## Codex에서 gstack 사용하기
+
+새 개발 환경에서는 저장소 루트에서 아래 명령을 실행한다. 프로젝트의 `.agents/skills`에 gstack Core를 설치하며, 설치 파일과 로컬 경로에 연결된 링크는 Git에서 제외한다.
+
+```sh
+git clone https://github.com/garrytan/gstack.git .agents/skills/gstack &&
+  git -C .agents/skills/gstack checkout --detach 70deca5ff5929ec98c04794db74eb90eb9566621 &&
+  .agents/skills/gstack/setup --host codex --pack core --no-browser --no-harness-auto --yes
+.agents/skills/gstack/setup --status
+```
+
+이 저장소에서 새 Codex 세션을 열고 `$office-hours`로 시작한다. 첫 주제는 월간 사은품 문자다. 가상 고객으로 발송 대상과 제외 사유를 확인하고, 상담사가 그달 본문을 승인하지 않았을 때의 보류 흐름을 검토한다. 이 설치에서는 Chromium을 생략하므로 브라우저를 구동하는 QA에는 별도 설치가 필요하다. [gstack 공식 설치 안내](https://github.com/garrytan/gstack/blob/main/docs/hosts.md)
+
 ## Azure VM에 자동 배포하기
 
 운영 VM에 배포 타이머를 한 번 설치하면 GitHub Actions가 검사하고 게시한 이미지를 받아 앱을 교체한다. [최초 설치와 복구 방법](deploy/azure/README.md)
