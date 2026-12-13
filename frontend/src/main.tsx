@@ -97,7 +97,7 @@ function App() {
           <Brand />
         </a>
         <span className="mast-divider" />
-        <span className="mast-label">고객 워크스페이스</span>
+        <span className="mast-label">고객 관리</span>
         {user && (
           <div className="account">
             <span>{user.email}</span>
