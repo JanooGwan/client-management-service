@@ -1,3 +1,4 @@
+import { profileRoutes } from './profile.ts';
 import { templateRoutes } from './templates.ts';
 import { accountRoutes, recoveryRoutes, registrationRoutes, loadMailer, type Mailer } from './email.ts';
 import { pushRoutes, type PushConfig } from './push.ts';
@@ -51,6 +52,7 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
   await app.register(async api => {
     api.addHook('preHandler', authenticate(pool));
     accountRoutes(api, pool, mail);
+    await api.register(profileRoutes(pool), { prefix: '/profile' });
     pushRoutes(api, pool, push);
     demoRoutes(api, pool);
     customerRoutes(api, pool);

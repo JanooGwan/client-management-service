@@ -18,6 +18,12 @@ export async function passwordHash(password: string) {
   return salt + ':' + key.toString('hex');
 }
 
+export async function passwordMatches(password: string, hash?: string) {
+  const [salt, stored] = (hash ?? '0'.repeat(32) + ':' + '0'.repeat(128)).split(':');
+  const key = await deriveKey(password, salt, 64) as Buffer;
+  return timingSafeEqual(key, Buffer.from(stored, 'hex'));
+}
+
 declare module 'fastify' {
   interface FastifyRequest { accountId: string; ownerId: string; sessionHash: string }
 }
@@ -63,9 +69,7 @@ export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
     const { email, password, remember } = login.parse(req.body);
     const result = await pool.query("SELECT id, password_hash FROM accounts WHERE email = $1 AND password_hash <> 'disabled'", [email]);
     const user = result.rows[0];
-    const [salt, stored] = (user?.password_hash ?? '0'.repeat(32) + ':' + '0'.repeat(128)).split(':');
-    const key = await deriveKey(password, salt, 64) as Buffer;
-    if (!timingSafeEqual(key, Buffer.from(stored, 'hex')) || !user) {
+    if (!await passwordMatches(password, user?.password_hash) || !user) {
       return reply.code(401).send({ error: '이메일 또는 비밀번호를 확인하세요.' });
     }
     return issueLogin(pool, req, reply, user, !!remember);

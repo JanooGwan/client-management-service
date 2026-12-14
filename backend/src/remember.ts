@@ -15,6 +15,17 @@ function write(reply: FastifyReply, value = '', remaining = 0) {
   reply.header('Set-Cookie', cookie + '=' + value + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + remaining);
 }
 
+// Only store a coarse label. It is a hint, never proof of device identity.
+function device(req: FastifyRequest) {
+  const ua = req.headers['user-agent'] ?? '';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android 휴대폰' : 'Android 태블릿';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad|Macintosh.*Mobile/.test(ua)) return 'iPad';
+  if (/Windows/.test(ua)) return 'Windows PC';
+  if (/Macintosh/.test(ua)) return 'Mac';
+  return '웹 브라우저';
+}
+
 export async function issueLogin(pool: pg.Pool, req: FastifyRequest, reply: FastifyReply,
   user: { id: string; password_hash: string }, remember: boolean) {
   const client = await pool.connect();
@@ -32,14 +43,14 @@ export async function issueLogin(pool: pg.Pool, req: FastifyRequest, reply: Fast
     const token = secret();
     const refresh = remember ? secret() : '';
     const loginId = remember ? (await client.query(
-      'INSERT INTO remembered_logins(account_id,secret_hash) VALUES($1,$2) RETURNING id',
-      [user.id, digest(refresh)])).rows[0].id : null;
+      'INSERT INTO remembered_logins(account_id,secret_hash,device) VALUES($1,$2,$3) RETURNING id',
+      [user.id, digest(refresh), device(req)])).rows[0].id : null;
     // Keep the original, pre-migration session path for non-persistent clients.
     const result = loginId
       ? await client.query(`INSERT INTO sessions(token_hash,account_id,login_id,expires_at)
           VALUES ($1,$2,$3,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id, loginId])
-      : await client.query(`INSERT INTO sessions(token_hash,account_id,expires_at)
-          VALUES ($1,$2,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id]);
+      : await client.query(`INSERT INTO sessions(token_hash,account_id,device,expires_at)
+          VALUES ($1,$2,$3,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id, device(req)]);
     await client.query('COMMIT');
     write(reply, refresh, remember ? 30 * 86400 : 0);
     return { token, loginId, expires_at: result.rows[0].expires_at };
