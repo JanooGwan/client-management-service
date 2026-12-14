@@ -15,9 +15,9 @@ type Consent = {
   confirmed_at: string | null;
 };
 type Contract = { id: string; product: string; status: "active" | "cancelled" };
-type CustomerSettings = { consent: Consent; contracts: Contract[] };
+type CustomerSettings = { mergeVersion: string | null; consent: Consent; contracts: Contract[] };
 type Editor =
-  | { kind: "consent"; phone: string | null }
+  | { kind: "consent"; phone: string | null; mergeVersion: string | null }
   | { kind: "product" }
   | { kind: "status"; contract: Contract };
 
@@ -27,14 +27,14 @@ function SettingsEditor({
   base,
   close,
   done,
-  phoneChanged,
+  customerChanged,
 }: {
   editor: Editor;
   consent: Consent;
   base: string;
   close: () => void;
   done: () => void;
-  phoneChanged: () => void;
+  customerChanged: () => void;
 }) {
   const action = useAction();
   const [status, setStatus] = useState(consent.status);
@@ -66,14 +66,15 @@ function SettingsEditor({
               });
             } else if (editor.kind === "consent") {
               try {
-                await api(base + "/consent", "PUT", {
+                const query = editor.mergeVersion ? "?mergeVersion=" + editor.mergeVersion : "";
+                await api(base + "/consent" + query, "PUT", {
                   status,
                   method: status === "unknown" ? null : method.trim(),
                   expectedPhone: editor.phone,
                 });
               } catch (error) {
                 if (error instanceof ApiError && error.status === 409) {
-                  phoneChanged();
+                  customerChanged();
                   return;
                 }
                 throw error;
@@ -228,7 +229,7 @@ export default function CustomerMessaging({
           <button
             onClick={() => {
               notify("");
-              setEditor({ kind: "consent", phone: customer.phone });
+              setEditor({ kind: "consent", phone: customer.phone, mergeVersion: data.mergeVersion });
             }}
           >
             <Pencil size={15} />
@@ -260,11 +261,12 @@ export default function CustomerMessaging({
           consent={data.consent}
           base={base}
           close={() => setEditor(null)}
-          phoneChanged={() => {
+          customerChanged={() => {
             setEditor(null);
             notify(
-              "전화번호가 바뀌어 수신 상태를 저장하지 않았습니다. 새 번호를 확인한 뒤 수신 상태를 다시 기록하세요.",
+              "고객 정보가 바뀌어 저장하지 않았어요. 전화번호와 수신 상태를 다시 확인해 주세요.",
             );
+            setVersion((v) => v + 1);
             refreshCustomer();
           }}
           done={() => {

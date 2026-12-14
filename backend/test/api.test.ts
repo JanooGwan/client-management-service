@@ -137,7 +137,7 @@ test('PostgreSQL API 통합 검증', async t => {
     assert.deepEqual(await request('GET', '/api/events', 200, other), []);
     assert.equal((await request('GET', '/api/events?from=2026-11-23T00:30:00Z', 200, owner))[0].customer_id, saved.id);
     assert.deepEqual(await request('GET', '/api/events?from=2026-11-24T00:00:00Z', 200, owner), []);
-    assert.deepEqual(await request('GET', path + '/deletion-preview', 200, owner), { notes: 2, tasks: 1, events: 1 });
+    assert.deepEqual(await request('GET', path + '/deletion-preview', 200, owner), { mergeVersion: null, notes: 2, tasks: 1, events: 1 });
     await request('DELETE', path, 204, owner);
     for (const table of ['notes', 'tasks', 'events']) {
       assert.equal((await pool.query('SELECT id FROM ' + table)).rowCount, 0);

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 
+export const mergeGuard = z.object({mergeVersion:z.uuid().optional()});
 export const customerParams = z.object({ customerId: z.uuid() });
 export const page = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -117,15 +118,22 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.get(path + '/deletion-preview', async req => {
     const { customerId } = customerParams.parse(req.params);
     return found((await pool.query(`
-      SELECT (SELECT count(*)::int FROM notes WHERE account_id=c.account_id AND customer_id=c.id) AS notes,
+      SELECT c.merge_version AS "mergeVersion",
+             (SELECT count(*)::int FROM notes WHERE account_id=c.account_id AND customer_id=c.id) AS notes,
              (SELECT count(*)::int FROM tasks WHERE account_id=c.account_id AND customer_id=c.id) AS tasks,
              (SELECT count(*)::int FROM events WHERE account_id=c.account_id AND customer_id=c.id) AS events
       FROM customers c WHERE account_id=$1 AND id=$2`, [req.accountId, customerId])).rows);
   });
   app.delete(path, async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
-    found((await pool.query('DELETE FROM customers WHERE account_id=$1 AND id=$2 RETURNING id',
-      [req.accountId, customerId])).rows);
+    const { mergeVersion } = mergeGuard.parse(req.query);
+    const result = await pool.query(`
+      DELETE FROM customers WHERE account_id=$1 AND id=$2 AND merge_version IS NOT DISTINCT FROM $3::uuid`,
+      [req.accountId, customerId, mergeVersion]);
+    if (!result.rowCount) {
+      found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2',[req.accountId,customerId])).rows);
+      return reply.code(409).send({error:'다른 화면에서 고객 기록을 합쳤어요. 삭제 창을 다시 열고 내용을 확인해 주세요.'});
+    }
     return reply.code(204).send();
   });
 }

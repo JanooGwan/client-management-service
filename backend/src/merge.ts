@@ -47,7 +47,7 @@ export function mergeRoutes(app: FastifyInstance, pool: pg.Pool) {
 
       // Never elevate consent. Copy the whole evidence tuple from the more restrictive record.
       const evidence = priority.indexOf(source.consent) < priority.indexOf(target.consent) ? remove.id : keep.id;
-      await db.query(`UPDATE customers c SET email=coalesce(c.email,source.email),
+      await db.query(`UPDATE customers c SET merge_version=gen_random_uuid(), email=coalesce(c.email,source.email),
         marketing_consent=e.marketing_consent, marketing_consent_method=e.marketing_consent_method,
         marketing_consent_confirmed_at=e.marketing_consent_confirmed_at
         FROM customers source, customers e

@@ -187,3 +187,37 @@ test('발송 도중 그룹에서 빠진 번호는 다음 접수 직전에 제외
   assert.equal(result.skipped,1);
   assert.deepEqual(sent,['01000000001']);
 });
+
+for (const operation of ['consent','delete']) {
+  test('다른 화면에서 고객을 병합하면 이전 확인 화면으로 변경할 수 없다 · '+operation, async t => {
+    const {a,b} = await setup(t);
+    const first = await a.add('가상 유지','01000000001');
+    const second = await a.add('가상 중복','01000000001');
+    const path = 'customers/'+first.id;
+    const accepted = {status:'consented',method:'가상 확인',expectedPhone:first.phone};
+    await a.call('PUT',path+'/consent',accepted);
+    await a.call('PUT','customers/'+second.id+'/consent',{status:'opted_out',method:'가상 거부'});
+    await a.call('POST','customers/'+second.id+'/contracts',{product:'가상 계약'},201);
+    const [{customers}] = await a.call('GET','customers/duplicates');
+    const pick = (id:string) => ({id,revision:customers.find((c:{id:string})=>c.id===id).revision});
+    const preview = operation === 'delete' ? '/deletion-preview' : '/messaging';
+    const before = await a.call('GET',path+preview);
+    await a.call('POST','customers/merge',{keep:pick(first.id),remove:pick(second.id)},204);
+
+    const change = (user:typeof a,version:string|null,status:number) => {
+      const query = version ? '?mergeVersion='+version : '';
+      return operation === 'delete'
+        ? user.call('DELETE',path+query,undefined,status)
+        : user.call('PUT',path+'/consent'+query,accepted,status);
+    };
+    await change(a,before.mergeVersion,409);
+    const saved = await a.call('GET',path+'/messaging');
+    assert.equal(saved.consent.status,'opted_out');
+    assert.equal(saved.contracts.length,1);
+    const fresh = await a.call('GET',path+preview);
+    assert.ok(fresh.mergeVersion);
+    await change(b,fresh.mergeVersion,404);
+    await change(a,randomUUID(),409);
+    await change(a,fresh.mergeVersion,operation === 'delete' ? 204 : 200);
+  });
+}

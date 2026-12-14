@@ -3,7 +3,7 @@ import { labelRoutes } from './labels.ts';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { customerParams, found, matchesStoredPhone } from './customers.ts';
+import { customerParams, found, matchesStoredPhone, mergeGuard } from './customers.ts';
 
 const importBody = z.strictObject({
   groupId: z.uuid().optional(),
@@ -77,7 +77,8 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.get(path + '/messaging', async req => {
     const { customerId } = customerParams.parse(req.params);
     return found((await pool.query(`
-      SELECT json_build_object('status', c.marketing_consent, 'method', c.marketing_consent_method,
+      SELECT c.merge_version AS "mergeVersion",
+             json_build_object('status', c.marketing_consent, 'method', c.marketing_consent_method,
                'confirmed_at', c.marketing_consent_confirmed_at) AS consent,
              COALESCE((
                SELECT json_agg(json_build_object('id', k.id, 'product', k.product, 'status', k.status)
@@ -89,6 +90,7 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
 
   app.put(path + '/consent', async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
+    const { mergeVersion } = mergeGuard.parse(req.query);
     const { status, method, expectedPhone } = consentBody.parse(req.body);
     const result = await pool.query(`
       UPDATE customers SET marketing_consent=$3, marketing_consent_method=$4,
@@ -98,12 +100,13 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
                ELSE now()
              END
       WHERE account_id=$1 AND id=$2 AND ($5::boolean OR ${matchesStoredPhone('$6')})
+        AND merge_version IS NOT DISTINCT FROM $7::uuid
       RETURNING json_build_object('status', marketing_consent, 'method', marketing_consent_method,
                                   'confirmed_at', marketing_consent_confirmed_at) AS consent`,
-      [req.accountId, customerId, status, status === 'unknown' ? null : method, expectedPhone === undefined, expectedPhone]);
+      [req.accountId, customerId, status, status === 'unknown' ? null : method, expectedPhone === undefined, expectedPhone, mergeVersion]);
     if (result.rowCount) return result.rows[0].consent;
     found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2', [req.accountId, customerId])).rows);
-    return reply.code(409).send({ error: '전화번호가 변경되었습니다. 현재 번호를 확인한 뒤 다시 기록하세요.' });
+    return reply.code(409).send({ error: '고객 정보가 바뀌었어요. 전화번호와 수신 상태를 다시 확인해 주세요.' });
   });
 
   app.post(path + '/contracts', async (req, reply) => {

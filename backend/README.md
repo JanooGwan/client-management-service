@@ -125,3 +125,5 @@ Content-Type: application/json
 가입 인증번호 요청은 IP당 분당 10회, 이메일당 시간당 5회까지 허용한다. 같은 주소에 1분 이내 재요청해도 요청 횟수에 포함한다. 가입 완료와 로그인은 각각 IP당 분당 15회까지 허용한다. 로그인은 추가로 소문자로 정규화한 이메일당 분당 5회까지 허용한다. 성공한 시도와 미등록 이메일도 포함한다. 초과 시 429와 Retry-After를 반환한다. 단일 앱 프로세스의 메모리 기준으로 재시작하면 초기화된다. 다중 인스턴스 전환 시 공유 저장소가 필요하다.
 
 기본값은 전달 헤더를 신뢰하지 않는다. Caddy 뒤에서 앱이 관측하는 직전 프록시 IP가 고정돼 있고 해당 주소에서 프록시를 거치지 않는 요청이 불가능하며 Caddy가 전달 헤더를 재작성할 때만 `MEETLY_PROXY_IP`에 그 IP 하나를 지정한다. Docker 게이트웨이 주소를 추정해서 넣지 않는다. 미설정 시 같은 프록시를 지나는 사용자가 IP 한도를 공유할 수 있다. [Fastify trustProxy](https://fastify.dev/docs/latest/Reference/Server/#trustproxy)
+
+고객 병합 시 남는 고객의 `mergeVersion`이 바뀐다. 수신 동의 저장과 고객 삭제는 각각 `GET /messaging`과 `GET /deletion-preview`에서 확인한 값이 있으면 `?mergeVersion=<uuid>`로 전달한다. 병합 전 화면에서 저장하거나 삭제하면 409를 반환하므로 최신 내용을 다시 확인한다.
