@@ -1,5 +1,5 @@
 import { Info } from "lucide-react";
-import MessageField from "./MessageField";
+import MessageField, { MessageExample } from "./MessageField";
 import { useState } from "react";
 import { api, inDemo } from "./data";
 import { CurrentAudience } from "./MonthlyMessages";
@@ -22,7 +22,9 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
   const book = inDemo() ? "체험 수첩" : "내 고객 수첩";
   const [source, setSource] = useState(inDemo() ? "book" : "sample");
   const [purpose, setPurpose] = useState<"promotion" | "notice">(schedule?.purpose ?? "promotion");
-  const [body, setBody] = useState(schedule?.body ?? templates[purpose]);
+  const [drafts, setDrafts] = useState({ ...templates, [purpose]: schedule?.body ?? templates[purpose] });
+  const body = drafts[purpose];
+  const setBody = (value: string) => setDrafts(old => ({ ...old, [purpose]: value }));
   const [preview, setPreview] = useState<Preview>();
   const [done, setDone] = useState(false);
   const action = useAction();
@@ -43,7 +45,7 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
   return (
     <section className="message-panel">
       <h2>발송 연습 · 0원</h2>
-      <p className="message-feedback"><Info size={18} aria-hidden="true" />연습할 때는 실제 문자를 보내지 않아요. 이 화면을 나가면 연습 내용은 사라져요.</p>
+      <p className="message-feedback"><Info size={18} aria-hidden="true" />연습할 때는 실제 문자를 보내지 않아요. 직접 저장한 템플릿만 남아요.</p>
       {schedule && <p><strong>{schedule.name}</strong> · 연습용으로 복사했어요. 원래 일정의 승인 상태와 예약은 그대로예요.</p>}
       {action.error && <p role="alert">{action.error}</p>}
       {!preview ? (
@@ -59,7 +61,6 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
               <select value={purpose} disabled={action.busy || !!schedule} onChange={e => {
                 const promotion = e.target.value === "promotion";
                 const next = promotion ? "promotion" : "notice";
-                if (body === templates[purpose]) setBody(templates[next]);
                 setPurpose(next);
               }}>
                 <option value="promotion">광고·사은품 안내</option>
@@ -67,14 +68,14 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
               </select>
             </label>
           </div>
-          <MessageField label="연습 문구" value={body} onChange={setBody} disabled={action.busy} />
+          <MessageField purpose={purpose} label="연습 문구" value={body} onChange={setBody} disabled={action.busy} />
           <button disabled={!body.trim() || action.busy} className="primary">대상 확인</button>
         </form>
       ) : (
         <div className="message-confirm">
           <h3 role="status">{done ? `가상 발송 ${preview.count}건 완료 · 실제 발송 0건` : `예상 수신 번호 ${preview.count}개`}</h3>
           <p>{source === "sample" ? "가상 고객" : book} · {purpose === "promotion" ? "광고·사은품 안내" : "계약 안내"}</p>
-          <blockquote>{body}</blockquote>
+          <blockquote><MessageExample text={body} /></blockquote>
           <CurrentAudience customers={preview.customers} purpose={purpose} numberCount={preview.count} />
           {!preview.count && <p>이번 발송 조건에 맞는 고객이 없어요.</p>}
           <div className="row-actions">

@@ -6,7 +6,7 @@ import { CalendarDays, House, LogOut, MessageSquare, UsersRound } from "lucide-r
 import Auth from "./Auth";
 import Messaging from "./Messaging";
 import Workspace from "./Workspace";
-import { api, current, session, useRead } from "./data";
+import { api, current, markLogin, restoreLogin, session, useRead } from "./data";
 import { Brand, useAction } from "./ui";
 import "./style.css";
 import "./workbench.css";
@@ -78,6 +78,7 @@ function App() {
   }
   const [user, setUser] = useState(current),
     [route, setRoute] = useState(location.hash.slice(1) || "home");
+  const screenKey = user?.loginId ? user.loginId + (user.token.split(".")[1] ?? "") : user?.token;
   const action = useAction();
   useEffect(() => {
     const sync = () => setUser(current());
@@ -113,6 +114,7 @@ function App() {
               onClick={() =>
                 void action.run(async () => {
                   await api("/auth/logout", "POST");
+                  markLogin(null);
                   session(null);
                   location.hash = "home";
                 })
@@ -151,19 +153,19 @@ function App() {
             일정
           </a>
           <MessageLink
-            key={user.token}
+            key={screenKey}
             active={route === "messages" || route === "monthly"}
           />
         </nav>
       )}
       {user ? (
-        route === "home" ? <Home key={user.token} user={user} /> : route === "messages" || route === "monthly" ? (
+        route === "home" ? <Home key={screenKey} user={user} /> : route === "messages" || route === "monthly" ? (
           <Messaging
-            key={user.token + route}
+            key={screenKey + route}
             initialMonthly={route === "monthly"}
           />
         ) : (
-          <Workspace key={user.token} route={route} />
+          <Workspace key={screenKey} route={route} />
         )
       ) : (
         <main>
@@ -177,4 +179,4 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+void restoreLogin().then(() => createRoot(document.getElementById("root")!).render(<App />));

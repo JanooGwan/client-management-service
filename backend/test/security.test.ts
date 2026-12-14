@@ -21,7 +21,8 @@ test('등록된 모든 API에서 공개 경로를 제외하고 세션을 요구�
   const app = await buildApp(pool, null).finally(() => init.unsubscribe(observe));
   t.after(() => app.close());
   await app.ready();
-  const publicRoutes = new Set(['GET /health', 'HEAD /health', 'POST /auth/register', 'POST /auth/login']);
+  const publicRoutes = new Set(['GET /health', 'HEAD /health', 'POST /auth/register', 'POST /auth/login',
+    'POST /auth/reset/request', 'POST /auth/reset/confirm']);
   const protectedRoutes = routes.filter(r => !publicRoutes.has(r.method + ' ' + r.path));
   assert.ok(protectedRoutes.length >= 40);
   t.diagnostic('보호 경로 ' + protectedRoutes.length + '개 (HEAD 포함), HEAD 제외 ' +

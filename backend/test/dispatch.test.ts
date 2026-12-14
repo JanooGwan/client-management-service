@@ -162,4 +162,21 @@ test('계정별 수신자와 발신번호, 재시도 및 미확인 결과 처리
   const latest = await sendCampaign(pool,a,{ ...ad, requestId:randomUUID(), product:'상품 A' },'manual',transport,day);
   assert.deepEqual([latest.targetCount,latest.accepted,latest.failed,latest.skipped],[2,0,1,1]);
   assert.equal(sent.at(-1)?.to,number);
+
+  await t.test('이름 치환, 공동 번호 대체, 월간 광고 표시와 치환 후 길이 검증', async () => {
+    sent.length = 0;
+    deliver = async () => 'accepted';
+    const id = await customer(a,'01000001111','consented','예시');
+    await pool.query('UPDATE customers SET name=$1 WHERE id=$2',['가상 $& 이름',id]);
+    const personal = { ...notice, product:'예시', body:'{고객명}님, {고객명}님께 안내합니다.', requestId:randomUUID() };
+    await sendCampaign(pool,a,personal,'manual',transport,day);
+    assert.equal(sent.pop()?.body,'가상 $& 이름님, 가상 $& 이름님께 안내합니다.');
+    await assert.rejects(sendCampaign(pool,a,{ ...personal, requestId:randomUUID(), body:'가'.repeat(995)+'{고객명}' },
+      'manual',transport,day), {statusCode:400});
+    assert.equal(sent.length,0);
+    await customer(a,'010-0000-1111','unknown','다른 상품','cancelled');
+    await sendCampaign(pool,a,{ ...personal, purpose:'promotion', requestId:randomUUID() },'monthly',transport,day);
+    assert.equal(sent.length,1);
+    assert.match(sent[0].body,/^\(광고\).*고객님, 고객님께 안내합니다.*무료수신거부/s);
+  });
 });

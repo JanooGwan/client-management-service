@@ -114,3 +114,41 @@
   }
   .messaging .tabs button { font-size: 14px; padding-inline: 1px; }
 }
+
+.phrase-tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.phrase-tools button, .saved-phrases button {
+  min-height: 44px;
+  padding: 8px 13px;
+  width: fit-content;
+}
+.phrase-tools button[aria-expanded=true] {
+  color: white;
+  background: var(--forest);
+}
+.saved-phrases, .phrase-example {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 10px 0 0;
+  padding: 15px;
+  border-radius: 14px;
+  background: #fff8ea;
+  border: 1px solid var(--line);
+}
+.saved-phrases .row-actions { flex-wrap: wrap; }
+.saved-phrases legend { font-weight: bold; padding: 0 6px; }
+.phrase-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 9em;
+  overflow-y: auto;
+}
+.example-name { display: block; color: var(--forest); margin-bottom: 6px; }
+.phrase-example { background: #f1f4eb; border: 0; }

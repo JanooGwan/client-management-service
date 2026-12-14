@@ -1,3 +1,4 @@
+import { EmailDialog } from "./AccountEmail";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -8,7 +9,7 @@ import {
   Check,
   Paperclip,
 } from "lucide-react";
-import { api, session } from "./data";
+import { api, markLogin, session } from "./data";
 import { useAction } from "./ui";
 
 const minPasswordLength = 8;
@@ -52,6 +53,8 @@ export default function Auth() {
     [show, setShow] = useState(false),
     [email, setEmail] = useState(""),
     [pass, setPass] = useState("");
+  const [reset, setReset] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [notice, setNotice] = useState("");
   const { run, error, busy, clearError } = useAction();
   return (
@@ -75,12 +78,13 @@ export default function Auth() {
                   setNotice("가입을 마쳤습니다. 이제 로그인하세요.");
                   return;
                 }
-                const result = await api<{ token: string }>(
+                const result = await api<{ token: string; loginId: string | null }>(
                   "/auth/login",
                   "POST",
-                  data,
+                  { ...data, remember },
                 );
-                session({ email: data.email, token: result.token });
+                markLogin(result.loginId);
+                session({ email: data.email.toLowerCase(), token: result.token, loginId: result.loginId });
               });
             }}
           >
@@ -123,6 +127,10 @@ export default function Auth() {
                 </button>
               </div>
             </div>
+            {!register && <label className="remember-login">
+              <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+              이 기기에서 30일간 로그인 유지
+            </label>}
             {error && <p role="alert">{error}</p>}
             {notice && <p role="status">{notice}</p>}
             <button className="primary submit" disabled={busy}>
@@ -130,6 +138,17 @@ export default function Auth() {
               <ArrowRight size={18} />
             </button>
           </form>
+          {!register && <button className="forgot" disabled={busy} onClick={() => setReset(true)}>
+            비밀번호를 잊으셨나요?
+          </button>}
+          {reset && <EmailDialog address={email} reset close={() => setReset(false)} done={address => {
+            setReset(false);
+            setEmail(address);
+            setPass("");
+            setShow(false);
+            clearError();
+            setNotice("비밀번호를 변경했어요. 새 비밀번호로 로그인하세요.");
+          }} />}
           <div className="auth-switch">
             {register ? "이미 계정이 있으신가요?" : "처음 사용하시나요?"}{" "}
             <button
