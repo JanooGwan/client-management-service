@@ -146,27 +146,29 @@ export async function currentSchedules(pool: pg.Pool, accountId: string, at: Dat
   return current.rows.map(row => scheduleView(row, month, at));
 }
 
+// Both the notification center and the monthly tab use the same dismissal and rollover rules.
+export async function visibleSchedules(pool: pg.Pool, accountId: string, at: Date) {
+  const previous = previousMonth(at);
+  const [current, prior] = await Promise.all([
+    currentSchedules(pool, accountId, at),
+    pool.query<Row>(selection + ' ORDER BY s.day,s.send_time,s.name,s.id', [previous, accountId])
+  ]);
+  const archived = prior.rows
+    .filter(row => row.dismissed_month !== previous && row.created_at <= monthlyDueAt(previous, row.day, row.time))
+    .map(row => scheduleView(row, previous, at))
+    .filter(schedule => schedule.attention);
+  return [...current, ...archived];
+}
+
 export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: SmsTransport | null, now = clock) {
   const base = '/monthly-schedules';
-  async function list(accountId: string, attentionOnly: boolean) {
-    const at = now();
-    const schedules = await currentSchedules(pool, accountId, at);
-    const query = selection + ' ORDER BY s.day,s.send_time,s.name,s.id';
-    if (!attentionOnly) return schedules;
-    const previous = previousMonth(at);
-    const prior = await pool.query<Row>(query, [previous, accountId]);
-    const archived = prior.rows
-      .filter(row => row.dismissed_month !== previous && row.created_at <= monthlyDueAt(previous, row.day, row.time))
-      .map(row => scheduleView(row, previous, at));
-    return [...schedules, ...archived].filter(s => s.attention);
-  }
   async function read(accountId: string, id: string, month: string) {
     const { rows } = await pool.query<Row>(selection + ' AND s.id=$3', [month, accountId, id]);
     if (!rows.length) throw new MonthlyError('예약을 찾을 수 없습니다.', 404);
     return scheduleView(rows[0], month, now());
   }
-  app.get(base, req => list(req.accountId, false));
-  app.get('/monthly-attention', req => list(req.accountId, true));
+  app.get(base, req => currentSchedules(pool, req.accountId, now()));
+  app.get('/monthly-attention', async req => (await visibleSchedules(pool, req.accountId, now())).filter(s => s.attention));
   app.post(base, async (req, reply) => {
     const { name, day, time, mode, purpose, product } = scheduleInput.parse(req.body);
     if (mode === 'automatic' && purpose === 'promotion' && (time < '08:00' || time >= '21:00')) {

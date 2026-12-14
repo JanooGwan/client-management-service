@@ -13,6 +13,7 @@ import { customerRoutes } from './customers.ts';
 import { customerMessagingRoutes } from './customerMessaging.ts';
 import { DispatchError, dispatchRoutes, type SmsTransport } from './dispatch.ts';
 import { MonthlyError, monthlyRoutes } from './monthly.ts';
+import { notificationRoutes } from './notifications.ts';
 import { recordRoutes } from './records.ts';
 
 export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, monthlyClock?: () => Date, push?: PushConfig, mail: Mailer | null = loadMailer()) {
@@ -55,6 +56,7 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
     demoRoutes(api, pool);
     customerRoutes(api, pool);
     recordRoutes(api, pool);
+    notificationRoutes(api, pool, monthlyClock);
     customerMessagingRoutes(api, pool);
     reconcileRoutes(api, pool);
     templateRoutes(api, pool);
