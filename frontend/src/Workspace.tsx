@@ -112,7 +112,7 @@ function Customers({
         {!firstVisit && <SearchBox value={q} change={search} />}
         <DirectoryAgenda version={version} />
         <div className="book-results">
-          {!firstVisit && <DirectoryFilters refresh={refresh} q={q} filters={filters} change={filter} version={version} />}
+          {!firstVisit && <DirectoryFilters done={imported} refresh={refresh} q={q} filters={filters} change={filter} version={version} />}
           {!data ? <Status error={error} retry={refresh} /> : (
             <>
               {!data.length && !firstVisit && (

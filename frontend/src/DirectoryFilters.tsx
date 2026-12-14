@@ -1,3 +1,4 @@
+import { Duplicates } from "./Duplicates";
 import { LabelManager, type Label } from "./Labels";
 import CustomerExport from "./CustomerExport";
 import { useState } from "react";
@@ -7,7 +8,8 @@ import { Status } from "./ui";
 
 export type Filters = Partial<Record<"groupId" | "tagId" | "contract" | "consent" | "product" | "inactiveDays" | "sort", string>>;
 
-export default function DirectoryFilters({ filters, change, version, q, refresh }: {
+export default function DirectoryFilters({ filters, change, version, q, refresh, done }: {
+  done: (message: string) => void;
   refresh: () => void;
   q: string; filters: Filters; change: (value: Filters) => void; version: number;
 }) {
@@ -44,6 +46,7 @@ export default function DirectoryFilters({ filters, change, version, q, refresh 
         }
         refresh();
       }} />
+      <Duplicates version={version} done={done} />
       <CustomerExport key={JSON.stringify([q, filters])} query={new URLSearchParams({ q, ...filters }).toString()} filtered={!!q.trim() || Object.keys(filters).some(key => key !== "sort")} />
       {expanded && <div className="filter-fields">
         {(["group","tag"] as const).map(kind => <label key={kind}>{kind === "group" ? "그룹" : "태그"}
