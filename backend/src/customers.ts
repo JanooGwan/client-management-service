@@ -8,6 +8,7 @@ export const page = z.object({
   offset: z.coerce.number().int().nonnegative().max(2147483647).default(0)
 });
 const search = page.extend({
+  groupId: z.uuid().optional(), tagId: z.uuid().optional(),
   q: z.string().trim().max(200).default(''),
   contract: z.enum(['active', 'cancelled', 'none']).optional(),
   product: z.string().trim().min(1).max(160).optional(),
@@ -39,7 +40,7 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
     return rows.map(row => row.product);
   });
   async function directory(accountId: string, query: unknown, exporting = false) {
-    const { q, limit, offset, contract, product, consent, inactiveDays, sort } = search.parse(query);
+    const { q, limit, offset, contract, product, consent, inactiveDays, sort, groupId, tagId } = search.parse(query);
     const digits = /^[+0-9() -]+$/.test(q) ? q.replace(/\D/g, '') : '';
     const order = { name: '', recent: 'last_consulted_at DESC NULLS LAST,', oldest: 'last_consulted_at ASC NULLS LAST,' }[sort];
     const result = await pool.query(`
@@ -64,9 +65,15 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
       END
       AND ($7::int IS NULL OR last_consulted_at <= now() - $7 * interval '24 hours')
       AND (NOT $8::boolean OR last_consulted_at IS NULL)
+      AND ($11::uuid IS NULL OR EXISTS (
+        SELECT FROM customer_labels m JOIN labels l ON l.id=m.label_id
+        WHERE m.account_id=c.account_id AND m.customer_id=c.id AND m.label_id=$11 AND l.kind='group'))
+      AND ($12::uuid IS NULL OR EXISTS (
+        SELECT FROM customer_labels m JOIN labels l ON l.id=m.label_id
+        WHERE m.account_id=c.account_id AND m.customer_id=c.id AND m.label_id=$12 AND l.kind='tag'))
       ORDER BY ${order} c.name, c.id LIMIT $9 OFFSET $10`,
       [accountId, q, digits, consent, contract, product, inactiveDays === 'never' ? null : inactiveDays,
-        inactiveDays === 'never', exporting ? 10001 : limit, exporting ? 0 : offset]);
+        inactiveDays === 'never', exporting ? 10001 : limit, exporting ? 0 : offset, groupId, tagId]);
     return result.rows;
   }
   app.get('/customers', req => directory(req.accountId, req.query));
