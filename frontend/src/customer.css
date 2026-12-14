@@ -237,3 +237,25 @@ dialog:has(.roster) {
   outline: 2px solid var(--forest);
   outline-offset: 1px;
 }
+
+.label-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.label-tools > :is(input, strong) { flex: 1 1 8em; min-width: 0; }
+.label-tools button { min-height: 44px; }
+.label-tools button[aria-pressed="true"] { color: white; background: var(--forest); }
+.assigned-labels { margin: 14px 0; }
+.assigned-labels > span {
+  padding: 5px 12px;
+  border-radius: 1em;
+  color: var(--forest);
+  background: #e6ecdf;
+}
+.contact-import { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.contact-import .actions { flex-wrap: wrap; }
+.contact-import .import-name { min-height: 44px; }
+.contact-import .search { width: 100%; }

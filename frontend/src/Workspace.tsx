@@ -1,3 +1,4 @@
+import { LabelManager } from "./Labels";
 import DirectoryFilters, { type Filters } from "./DirectoryFilters";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -111,7 +112,7 @@ function Customers({
         {!firstVisit && <SearchBox value={q} change={search} />}
         <DirectoryAgenda version={version} />
         <div className="book-results">
-          {!firstVisit && <DirectoryFilters q={q} filters={filters} change={filter} version={version} />}
+          {!firstVisit && <DirectoryFilters refresh={refresh} q={q} filters={filters} change={filter} version={version} />}
           {!data ? <Status error={error} retry={refresh} /> : (
             <>
               {!data.length && !firstVisit && (
@@ -412,6 +413,7 @@ function Detail({
               </div>
             </details>
           </div>
+          <div className="label-tools assigned-labels"><LabelManager customerId={id} /></div>
           <div className="tabs">
             {(["tasks", "notes", "events"] as Kind[]).map((k) => {
               const Icon = icons[k];

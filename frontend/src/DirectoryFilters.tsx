@@ -1,18 +1,21 @@
+import { LabelManager, type Label } from "./Labels";
 import CustomerExport from "./CustomerExport";
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { useRead } from "./data";
 import { Status } from "./ui";
 
-export type Filters = Partial<Record<"contract" | "consent" | "product" | "inactiveDays" | "sort", string>>;
+export type Filters = Partial<Record<"groupId" | "tagId" | "contract" | "consent" | "product" | "inactiveDays" | "sort", string>>;
 
-export default function DirectoryFilters({ filters, change, version, q }: {
+export default function DirectoryFilters({ filters, change, version, q, refresh }: {
+  refresh: () => void;
   q: string; filters: Filters; change: (value: Filters) => void; version: number;
 }) {
   const count = Object.keys(filters).length;
   const [expanded, setExpanded] = useState(count > 0);
   const [attempt, retry] = useState(0);
   const { data: products, error } = useRead<string[]>(expanded ? "/api/contract-products" : null, version + attempt);
+  const labels = useRead<Label[]>(expanded ? "/api/labels" : null, version + attempt);
   function field(key: keyof Filters) {
     return {
       value: filters[key] ?? "",
@@ -32,8 +35,24 @@ export default function DirectoryFilters({ filters, change, version, q }: {
         <SlidersHorizontal size={16} /> 필터{count ? " " + count : ""}
       </button>
       {count > 0 && <button onClick={() => change({})}>필터 초기화</button>}
+      <LabelManager changed={id => {
+        if (id && (filters.groupId === id || filters.tagId === id)) {
+          const next = { ...filters };
+          if (next.groupId === id) delete next.groupId;
+          if (next.tagId === id) delete next.tagId;
+          change(next);
+        }
+        refresh();
+      }} />
       <CustomerExport key={JSON.stringify([q, filters])} query={new URLSearchParams({ q, ...filters }).toString()} filtered={!!q.trim() || Object.keys(filters).some(key => key !== "sort")} />
       {expanded && <div className="filter-fields">
+        {(["group","tag"] as const).map(kind => <label key={kind}>{kind === "group" ? "그룹" : "태그"}
+          <select className="native-picker" {...field(kind === "group" ? "groupId" : "tagId")} disabled={!labels.data}>
+            <option value="">전체</option>
+            {labels.data?.filter(l => l.kind === kind).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </label>)}
+        {labels.error && <Status error={labels.error} retry={() => retry(n => n + 1)} />}
         <label>계약 상태
           <select {...field("contract")}>
             <option value="">전체</option>
