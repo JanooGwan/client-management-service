@@ -98,6 +98,11 @@ export async function runPush(pool: pg.Pool, config: PushConfig, at = new Date()
       for (const device of claims.rows) {
         const session = device.session_hash;
         try {
+          // Earlier deliveries may have taken long enough for the user to log out.
+          const active = await pool.query(`SELECT 1 FROM push_devices d
+            JOIN sessions s ON s.token_hash=d.session_hash
+            WHERE d.session_hash=$1 AND d.token_hash=$2 AND s.expires_at>now()`, [session, device.token_hash]);
+          if (!active.rowCount) continue;
           const token = decrypt(device.encrypted_token, config.key, session);
           await config.send({
             token, data: { kind: 'monthly' }, notification: { title: 'Meetly', body: messages[state] },
