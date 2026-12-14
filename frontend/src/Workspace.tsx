@@ -1,3 +1,4 @@
+import { LabelManager } from "./Labels";
 import DirectoryFilters, { type Filters } from "./DirectoryFilters";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -102,6 +103,7 @@ function Customers({
           <h1 id="customer-title" ref={title} tabIndex={-1}>고객 수첩</h1>
           <div className="book-tools">
             {!inDemo() && <button onClick={() => setComparing(true)}>계약 명단 대조</button>}
+            {firstVisit && <LabelManager />}
             {!firstVisit && <>
             {!inDemo() && <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>}
             {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}
@@ -111,7 +113,7 @@ function Customers({
         {!firstVisit && <SearchBox value={q} change={search} />}
         <DirectoryAgenda version={version} />
         <div className="book-results">
-          {!firstVisit && <DirectoryFilters q={q} filters={filters} change={filter} version={version} />}
+          {!firstVisit && <DirectoryFilters done={imported} refresh={refresh} q={q} filters={filters} change={filter} version={version} />}
           {!data ? <Status error={error} retry={refresh} /> : (
             <>
               {!data.length && !firstVisit && (
@@ -412,6 +414,7 @@ function Detail({
               </div>
             </details>
           </div>
+          <div className="label-tools assigned-labels"><LabelManager customerId={id} /></div>
           <div className="tabs">
             {(["tasks", "notes", "events"] as Kind[]).map((k) => {
               const Icon = icons[k];

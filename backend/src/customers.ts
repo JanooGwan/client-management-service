@@ -2,12 +2,14 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 
+export const mergeGuard = z.object({mergeVersion:z.uuid().optional()});
 export const customerParams = z.object({ customerId: z.uuid() });
 export const page = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().nonnegative().max(2147483647).default(0)
 });
 const search = page.extend({
+  groupId: z.uuid().optional(), tagId: z.uuid().optional(),
   q: z.string().trim().max(200).default(''),
   contract: z.enum(['active', 'cancelled', 'none']).optional(),
   product: z.string().trim().min(1).max(160).optional(),
@@ -39,7 +41,7 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
     return rows.map(row => row.product);
   });
   async function directory(accountId: string, query: unknown, exporting = false) {
-    const { q, limit, offset, contract, product, consent, inactiveDays, sort } = search.parse(query);
+    const { q, limit, offset, contract, product, consent, inactiveDays, sort, groupId, tagId } = search.parse(query);
     const digits = /^[+0-9() -]+$/.test(q) ? q.replace(/\D/g, '') : '';
     const order = { name: '', recent: 'last_consulted_at DESC NULLS LAST,', oldest: 'last_consulted_at ASC NULLS LAST,' }[sort];
     const result = await pool.query(`
@@ -64,9 +66,15 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
       END
       AND ($7::int IS NULL OR last_consulted_at <= now() - $7 * interval '24 hours')
       AND (NOT $8::boolean OR last_consulted_at IS NULL)
+      AND ($11::uuid IS NULL OR EXISTS (
+        SELECT FROM customer_labels m JOIN labels l ON l.id=m.label_id
+        WHERE m.account_id=c.account_id AND m.customer_id=c.id AND m.label_id=$11 AND l.kind='group'))
+      AND ($12::uuid IS NULL OR EXISTS (
+        SELECT FROM customer_labels m JOIN labels l ON l.id=m.label_id
+        WHERE m.account_id=c.account_id AND m.customer_id=c.id AND m.label_id=$12 AND l.kind='tag'))
       ORDER BY ${order} c.name, c.id LIMIT $9 OFFSET $10`,
       [accountId, q, digits, consent, contract, product, inactiveDays === 'never' ? null : inactiveDays,
-        inactiveDays === 'never', exporting ? 10001 : limit, exporting ? 0 : offset]);
+        inactiveDays === 'never', exporting ? 10001 : limit, exporting ? 0 : offset, groupId, tagId]);
     return result.rows;
   }
   app.get('/customers', req => directory(req.accountId, req.query));
@@ -110,15 +118,22 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.get(path + '/deletion-preview', async req => {
     const { customerId } = customerParams.parse(req.params);
     return found((await pool.query(`
-      SELECT (SELECT count(*)::int FROM notes WHERE account_id=c.account_id AND customer_id=c.id) AS notes,
+      SELECT c.merge_version AS "mergeVersion",
+             (SELECT count(*)::int FROM notes WHERE account_id=c.account_id AND customer_id=c.id) AS notes,
              (SELECT count(*)::int FROM tasks WHERE account_id=c.account_id AND customer_id=c.id) AS tasks,
              (SELECT count(*)::int FROM events WHERE account_id=c.account_id AND customer_id=c.id) AS events
       FROM customers c WHERE account_id=$1 AND id=$2`, [req.accountId, customerId])).rows);
   });
   app.delete(path, async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
-    found((await pool.query('DELETE FROM customers WHERE account_id=$1 AND id=$2 RETURNING id',
-      [req.accountId, customerId])).rows);
+    const { mergeVersion } = mergeGuard.parse(req.query);
+    const result = await pool.query(`
+      DELETE FROM customers WHERE account_id=$1 AND id=$2 AND merge_version IS NOT DISTINCT FROM $3::uuid`,
+      [req.accountId, customerId, mergeVersion]);
+    if (!result.rowCount) {
+      found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2',[req.accountId,customerId])).rows);
+      return reply.code(409).send({error:'다른 화면에서 고객 기록을 합쳤어요. 삭제 창을 다시 열고 내용을 확인해 주세요.'});
+    }
     return reply.code(204).send();
   });
 }

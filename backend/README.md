@@ -89,7 +89,7 @@ Content-Type: application/json
 
 템플릿 경로는 `/api/messaging/templates`다. GET은 purpose 쿼리로 목록을 읽고 POST는 purpose, name, body를 저장한다. `/:id`에 PUT으로 purpose, body를 보내 본문을 변경하거나 DELETE로 삭제한다. 로그인한 수첩 안에서만 접근한다.
 
-서버 시작 전에 `npm run migrate`를 실행한다. 마이그레이션은 기존 고객의 광고 수신 상태를 미확인으로 초기화한다. 지원 환경에서는 고객 목록의 **연락처 가져오기**에서 OS 주소록을 열어 선택한 번호를 확인한다. 웹 연락처 선택은 지원 브라우저(예: Android Chrome)의 최상위 HTTPS 페이지에서 사용자가 직접 눌렀을 때 동작한다. 그 밖의 환경은 직접 입력을 제공한다. [Chrome Contact Picker 안내](https://developer.chrome.com/docs/capabilities/web-apis/contact-picker)
+서버 시작 전에 `npm run migrate`를 실행한다. 마이그레이션은 기존 고객의 광고 수신 상태를 미확인으로 초기화한다. 지원 환경에서는 고객 목록의 **연락처 가져오기**에서 OS 주소록을 열어 선택한 번호를 확인한다. 웹 연락처 선택은 지원 브라우저(예: Android Chrome)의 최상위 HTTPS 페이지에서 사용자가 직접 눌렀을 때 동작한다. 그 밖의 환경에서는 직접 입력하거나 엑셀을 선택한다. [Chrome Contact Picker 안내](https://developer.chrome.com/docs/capabilities/web-apis/contact-picker)
 
 | 보호된 API 경로 (`/api` 하위) | 동작 |
 | --- | --- |
@@ -97,7 +97,11 @@ Content-Type: application/json
 | `GET /customers/:customerId/timeline` | 상담 시각, 할 일 등록 시각, 일정 시작 시각을 기준으로 내림차순 통합 조회한다. limit, offset을 지원한다. |
 | `GET /customers/:customerId/events?from=…` | 지정한 시각 이후에 끝나는 해당 고객의 일정을 조회한다. 경계 시각을 포함한다. |
 | `POST /messaging/practice` | `source`는 sample 또는 book, `purpose`는 promotion 또는 notice다. 선택 항목 product로 상품을 제한한다. 수신 번호 수와 고객별 사유만 반환한다. 본문은 받지 않고 발송기를 호출하지 않는다. |
-| `POST /customers/import` | 선택한 연락처 최대 200건. 한국 휴대전화 번호를 정규화한 뒤 추가·제외 건수를 반환한다. |
+| `POST /customers/import/check` | `phones` 최대 1,000개 중 내 수첩에 이미 저장된 010 번호를 반환한다. |
+| `POST /customers/import` | `contacts` 최대 200건. 이름·전화번호는 필수, 이메일과 요청 단위의 `groupId`는 선택이다. 번호를 정규화하고 중복을 건너뛴 뒤 신규 고객만 그룹에 넣는다. |
+| `GET /customers/duplicates`, `POST /customers/merge` | 동일 번호 후보를 번호별로 조회한다. 병합 시 `keep`과 `remove`에 각각 조회한 `id`와 `revision`을 보낸다. 번호가 다르거나 고객 정보가 바뀌면 409를 반환한다. |
+| `GET, POST /labels`, `PATCH, DELETE /labels/:id` | 그룹과 태그 조회·생성·이름 변경·삭제. 생성 시 `kind`는 group 또는 tag이며 `name`은 1~40자다. 분류를 삭제해도 고객은 유지한다. |
+| `GET /customers/:customerId/labels`, `PUT /labels/:id/members` | 분류 ID 목록 조회, 최대 200명의 고객 ID를 담은 `ids`와 `add` 참·거짓 값으로 일괄 지정 또는 해제한다. |
 | `GET /customers/:customerId/messaging` | 고객의 상품별 계약 목록과 광고 수신 상태·확인 시각·확인 방법 조회 |
 | `POST /customers/:customerId/contracts`, `PATCH /customers/:customerId/contracts/:contractId` | 상품 계약 등록, 해지 또는 재개 |
 | `PUT /customers/:customerId/consent` | 광고 수신 동의·거부와 확인 방법 기록. 화면에서 확인한 번호를 `expectedPhone`으로 전달하면 그 사이 번호가 변경된 경우 409를 반환한다. |
@@ -108,6 +112,8 @@ Content-Type: application/json
 | `PUT /monthly-schedules/:id/:month/approval`, `POST /monthly-schedules/:id/:month/send` | 해당 한국 시간 월(`YYYY-MM`)의 문안 승인, 승인된 회차 직접 발송 |
 | `GET /monthly-attention` | 이번 달과 지난달의 보류·확인 필요 알림 |
 | `POST /monthly-schedules/:id/:month/dismiss` | 지난달 미처리 알림 확인. 지난 회차의 발송은 실행하지 않는다. |
+
+고객 목록과 내보내기는 `groupId`와 `tagId`를 동시에 지정하면 둘 다 만족하는 고객을 반환한다. 직접 발송, 미리보기, 내 수첩 연습은 `groupId`를 선택적으로 받는다. 지정한 그룹이 없거나 다른 계정의 그룹이면 대상은 0명이다. 발송 내역의 `groupName`은 발송 당시 이름이다.
 
 ### 실발송 연결
 
@@ -127,3 +133,5 @@ Content-Type: application/json
 가입 인증번호 요청은 IP당 분당 10회, 이메일당 시간당 5회까지 허용한다. 같은 주소에 1분 이내 재요청해도 요청 횟수에 포함한다. 가입 완료와 로그인은 각각 IP당 분당 15회까지 허용한다. 로그인은 추가로 소문자로 정규화한 이메일당 분당 5회까지 허용한다. 성공한 시도와 미등록 이메일도 포함한다. 초과 시 429와 Retry-After를 반환한다. 단일 앱 프로세스의 메모리 기준으로 재시작하면 초기화된다. 다중 인스턴스 전환 시 공유 저장소가 필요하다.
 
 기본값은 전달 헤더를 신뢰하지 않는다. Caddy 뒤에서 앱이 관측하는 직전 프록시 IP가 고정돼 있고 해당 주소에서 프록시를 거치지 않는 요청이 불가능하며 Caddy가 전달 헤더를 재작성할 때만 `MEETLY_PROXY_IP`에 그 IP 하나를 지정한다. Docker 게이트웨이 주소를 추정해서 넣지 않는다. 미설정 시 같은 프록시를 지나는 사용자가 IP 한도를 공유할 수 있다. [Fastify trustProxy](https://fastify.dev/docs/latest/Reference/Server/#trustproxy)
+
+고객 병합 시 남는 고객의 `mergeVersion`이 바뀐다. 수신 동의 저장과 고객 삭제는 각각 `GET /messaging`과 `GET /deletion-preview`에서 확인한 값이 있으면 `?mergeVersion=<uuid>`로 전달한다. 병합 전 화면에서 저장하거나 삭제하면 409를 반환하므로 최신 내용을 다시 확인한다.

@@ -20,6 +20,8 @@ import android.os.Bundle;
 import android.provider.ContactsContract;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.view.WindowInsets;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -36,7 +38,9 @@ import org.json.JSONObject;
 public class MeetlyActivity extends Activity {
     private static final String HOME = "https://meetly.r-e.kr/";
     private static final int PICK_PHONE = 1;
-    private static final int SAVE_XLSX = 2, PUSH_PERMISSION = 3;
+    private static final int SAVE_XLSX = 2, PUSH_PERMISSION = 3, OPEN_XLSX = 4;
+    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private ValueCallback<Uri[]> fileReply;
     private JavaScriptReplyProxy saveReply, pushReply;
     private byte[] workbook;
     private WebView web;
@@ -85,6 +89,26 @@ public class MeetlyActivity extends Activity {
                     }
                 });
         }
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                       FileChooserParams params) {
+                if (!onMeetly() || fileReply != null || params.getMode() != FileChooserParams.MODE_OPEN) return false;
+                boolean spreadsheet = false;
+                for (String type : params.getAcceptTypes()) {
+                    if (XLSX.equals(type) || ".xlsx".equalsIgnoreCase(type)) spreadsheet = true;
+                }
+                if (!spreadsheet) return false;
+                fileReply = callback;
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType(XLSX), OPEN_XLSX);
+                } catch (ActivityNotFoundException e) {
+                    fileReply = null;
+                    callback.onReceiveValue(null);
+                }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri dest = request.getUrl();
@@ -145,7 +169,7 @@ public class MeetlyActivity extends Activity {
             saveReply = reply;
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                .setType(XLSX)
                 .putExtra(Intent.EXTRA_TITLE, "Meetly-고객명단.xlsx"), SAVE_XLSX);
         } catch (ActivityNotFoundException | IllegalArgumentException e) {
             workbook = null;
@@ -174,6 +198,17 @@ public class MeetlyActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == OPEN_XLSX && fileReply != null) {
+            ValueCallback<Uri[]> reply = fileReply;
+            fileReply = null;
+            Uri uri = data == null ? null : data.getData();
+            boolean allowed = result == RESULT_OK && onMeetly() && uri != null &&
+                "content".equals(uri.getScheme()) && android.provider.DocumentsContract.isDocumentUri(this, uri) &&
+                checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED;
+            reply.onReceiveValue(allowed ? new Uri[]{uri} : null);
+            return;
+        }
         if (request == SAVE_XLSX && saveReply != null) {
             JavaScriptReplyProxy reply = saveReply;
             byte[] bytes = workbook;

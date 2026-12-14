@@ -1,11 +1,15 @@
+import { mergeRoutes } from './merge.ts';
+import { labelRoutes } from './labels.ts';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { customerParams, found, matchesStoredPhone } from './customers.ts';
+import { customerParams, found, matchesStoredPhone, mergeGuard } from './customers.ts';
 
 const importBody = z.strictObject({
+  groupId: z.uuid().optional(),
   contacts: z.array(z.strictObject({
     name: z.string().trim().min(1).max(160),
+    email: z.email().max(254).optional(),
     phone: z.string().max(40)
   })).min(1).max(200)
 });
@@ -23,27 +27,41 @@ const consentBody = z.discriminatedUnion('status', [
 ]);
 
 export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
-  app.post('/customers/import', { bodyLimit: 192 * 1024 }, async req => {
-    const { contacts } = importBody.parse(req.body);
+  labelRoutes(app, pool);
+  mergeRoutes(app, pool);
+  app.post('/customers/import/check', async req => {
+    const {phones} = z.strictObject({phones:z.array(z.string().max(40)).min(1).max(1000)}).parse(req.body);
+    const result = await pool.query(`SELECT DISTINCT normalize_kr_mobile(phone) AS mobile FROM customers
+      WHERE account_id=$1 AND normalize_kr_mobile(phone) IN
+        (SELECT normalize_kr_mobile(value) FROM unnest($2::text[]) AS value)`,[req.accountId,phones]);
+    return result.rows.map(r => r.mobile);
+  });
+  app.post('/customers/import', { bodyLimit: 256 * 1024 }, async req => {
+    const { contacts, groupId } = importBody.parse(req.body);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       // Serialize imports for this account. The next statement sees the preceding import's commit.
       found((await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [req.accountId])).rows);
+      if (groupId) found((await client.query(
+        "SELECT id FROM labels WHERE account_id=$1 AND id=$2 AND kind='group' FOR KEY SHARE",
+        [req.accountId,groupId])).rows);
       const result = await client.query(`
         WITH input AS (
-          SELECT name, normalize_kr_mobile(phone) AS phone, ordinal
-          FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS items(name, phone, ordinal)
+          SELECT name, normalize_kr_mobile(phone) AS phone, email, ordinal
+          FROM unnest($2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS items(name, phone, email, ordinal)
         ), unique_contacts AS (
-          SELECT DISTINCT ON (phone) name, phone FROM input
+          SELECT DISTINCT ON (phone) name, phone, email FROM input
           WHERE phone IS NOT NULL ORDER BY phone, ordinal
         )
-        INSERT INTO customers (account_id, name, phone)
-        SELECT $1, candidate.name, candidate.phone FROM unique_contacts candidate
+        INSERT INTO customers (account_id, name, phone, email)
+        SELECT $1, candidate.name, candidate.phone, candidate.email FROM unique_contacts candidate
         WHERE NOT EXISTS (
           SELECT 1 FROM customers c
           WHERE c.account_id=$1 AND normalize_kr_mobile(c.phone)=candidate.phone
-        )`, [req.accountId, contacts.map(contact => contact.name), contacts.map(contact => contact.phone)]);
+        ) RETURNING id`, [req.accountId, contacts.map(c => c.name), contacts.map(c => c.phone), contacts.map(c => c.email ?? null)]);
+      if (groupId) await client.query('INSERT INTO customer_labels SELECT $1,$2,unnest($3::uuid[])',
+        [req.accountId,groupId,result.rows.map(r => r.id)]);
       await client.query('COMMIT');
       const added = result.rowCount ?? 0;
       return { added, skipped: contacts.length - added };
@@ -59,7 +77,8 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.get(path + '/messaging', async req => {
     const { customerId } = customerParams.parse(req.params);
     return found((await pool.query(`
-      SELECT json_build_object('status', c.marketing_consent, 'method', c.marketing_consent_method,
+      SELECT c.merge_version AS "mergeVersion",
+             json_build_object('status', c.marketing_consent, 'method', c.marketing_consent_method,
                'confirmed_at', c.marketing_consent_confirmed_at) AS consent,
              COALESCE((
                SELECT json_agg(json_build_object('id', k.id, 'product', k.product, 'status', k.status)
@@ -71,6 +90,7 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
 
   app.put(path + '/consent', async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
+    const { mergeVersion } = mergeGuard.parse(req.query);
     const { status, method, expectedPhone } = consentBody.parse(req.body);
     const result = await pool.query(`
       UPDATE customers SET marketing_consent=$3, marketing_consent_method=$4,
@@ -80,12 +100,13 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
                ELSE now()
              END
       WHERE account_id=$1 AND id=$2 AND ($5::boolean OR ${matchesStoredPhone('$6')})
+        AND merge_version IS NOT DISTINCT FROM $7::uuid
       RETURNING json_build_object('status', marketing_consent, 'method', marketing_consent_method,
                                   'confirmed_at', marketing_consent_confirmed_at) AS consent`,
-      [req.accountId, customerId, status, status === 'unknown' ? null : method, expectedPhone === undefined, expectedPhone]);
+      [req.accountId, customerId, status, status === 'unknown' ? null : method, expectedPhone === undefined, expectedPhone, mergeVersion]);
     if (result.rowCount) return result.rows[0].consent;
     found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2', [req.accountId, customerId])).rows);
-    return reply.code(409).send({ error: '전화번호가 변경되었습니다. 현재 번호를 확인한 뒤 다시 기록하세요.' });
+    return reply.code(409).send({ error: '고객 정보가 바뀌었어요. 전화번호와 수신 상태를 다시 확인해 주세요.' });
   });
 
   app.post(path + '/contracts', async (req, reply) => {

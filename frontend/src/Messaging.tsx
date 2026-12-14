@@ -1,3 +1,4 @@
+import { GroupSelect, type Label } from "./Labels";
 import { Info, Phone, UsersRound } from "lucide-react";
 import MessageField, { MessageExample } from "./MessageField";
 import { useState } from "react";
@@ -14,6 +15,7 @@ interface Batch {
   createdAt: string;
   purpose: Purpose;
   product: string | null;
+  groupName: string | null;
   targetCount: number;
   accepted: number;
   failed: number;
@@ -50,6 +52,7 @@ async function pendingKey(payload: object) {
 }
 
 function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
+  const [group, setGroup] = useState<Label>();
   const [purpose, setPurpose] = useState<Purpose>("notice");
   const [product, setProduct] = useState("");
   const [drafts, setDrafts] = useState({ notice: "", promotion: "" });
@@ -60,6 +63,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
   const action = useAction();
   const audience = {
     purpose,
+    ...(group ? { groupId: group.id } : {}),
     ...(product.trim() ? { product: product.trim() } : {}),
   };
   const canSend =
@@ -109,6 +113,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
         }}
       >
         <div className="message-options">
+          <GroupSelect value={group} change={setGroup} disabled={action.busy} />
           <label>
             문자 목적
             <select
@@ -160,7 +165,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
         >
           <div className="message-confirm">
             <strong>
-              {product.trim() || "전체 상품"} · 예상 수신 번호 {count}개
+              {group?.name || "전체 고객"} · {product.trim() || "전체 상품"} · 예상 수신 번호 {count}개
             </strong>
             <p>
               {purpose === "promotion" ? "광고·사은품 안내" : "계약 안내"} ·{" "}
@@ -225,7 +230,7 @@ function History({ version }: { version: number }) {
                   {batch.source === "monthly" ? "월간" : "직접"} 발송
                 </strong>
                 <span>
-                  {batch.product || "전체 상품"} ·{" "}
+                  {batch.groupName && batch.groupName + " · "}{batch.product || "전체 상품"} ·{" "}
                   {batch.purpose === "notice"
                     ? "계약 안내"
                     : "광고·사은품 안내"}
