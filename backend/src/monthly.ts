@@ -128,7 +128,7 @@ async function dispatchOccurrence(pool: pg.Pool, accountId: string, id: string, 
   try {
     const batch = await sendCampaign(pool, accountId,
       { requestId: claim.request_id, purpose: claim.purpose, product: claim.product ?? undefined, body: claim.body },
-      'monthly', transport, now);
+      'monthly', transport, now, id);
     const outcome = campaignOutcome(batch);
     await pool.query(`UPDATE monthly_occurrences SET status=$4,batch_id=$5,hold_reason=$6
       WHERE account_id=$1 AND schedule_id=$2 AND month=$3`, [accountId, id, month, outcome.status, batch.id, outcome.reason]);

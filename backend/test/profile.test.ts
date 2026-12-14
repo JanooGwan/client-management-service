@@ -138,3 +138,28 @@ test('유예 만료 시 로그인과 복구를 즉시 거부하고 정리 작업
   assert.equal((await db.query('SELECT * FROM customers')).rowCount,0);
   assert.equal((await request(outsider)).statusCode,200);
 });
+
+test('월간 발송 중 탈퇴를 신청하고 바로 취소해도 남은 번호에는 보내지 않는다', async t => {
+  const {db,id,request,login,token} = await setup(t);
+  await db.query("INSERT INTO messaging_senders(account_id,number) VALUES ($1,'01000009999')",[id]);
+  await db.query(`WITH added AS (
+      INSERT INTO customers(account_id,name,phone) VALUES ($1,'가상 A','01000000001'),($1,'가상 B','01000000002')
+      RETURNING id)
+    INSERT INTO customer_contracts(account_id,customer_id,product,status) SELECT $1,id,'상품','active' FROM added`,[id]);
+  await db.query(`WITH added AS (
+      INSERT INTO monthly_schedules(account_id,name,day,send_time,mode,purpose)
+      VALUES ($1,'가상 일정',1,'12:00','automatic','notice') RETURNING id)
+    INSERT INTO monthly_occurrences(account_id,schedule_id,month,body,approved_at)
+    SELECT $1,id,'2028-12','가상 안내','2028-12-01T11:00:00+09:00' FROM added`,[id]);
+  let calls = 0;
+  let restored: number | undefined;
+  await runMonthlyWorker(db, { async send() {
+    if (++calls === 1) {
+      const result = await request(token,'/withdraw',{currentPassword:password});
+      restored = (await login(address,{cancelWithdrawal:result.json().withdrawalUntil})).statusCode;
+    }
+    return 'accepted';
+  }}, () => new Date('2028-12-01T12:01:00+09:00'));
+  assert.equal(restored,200);
+  assert.equal(calls,1);
+});
