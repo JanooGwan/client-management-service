@@ -49,15 +49,6 @@ export function authenticate(pool: pg.Pool) {
 
 export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
   const limited = { config: { rateLimit: { max: 15, timeWindow: '1 minute' } } };
-  app.post('/auth/register', limited, async (req, reply) => {
-    const { email, password } = credentials.parse(req.body);
-    const result = await pool.query(
-      'INSERT INTO accounts (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id, email',
-      [email, await passwordHash(password)]
-    );
-    if (!result.rowCount) return reply.code(409).send({ error: '이미 등록된 계정입니다.' });
-    return reply.code(201).send(result.rows[0]);
-  });
   // Keep a separate budget for each normalized account, including unknown addresses.
   const accountLimit = app.createRateLimit({
     max: 5, timeWindow: '1 minute',

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.ts';
 import { connect, migrate } from '../src/db.ts';
 
@@ -11,7 +11,10 @@ test('PostgreSQL API 통합 검증', async t => {
   const admin = connect(dbUrl);
   await admin.query('CREATE SCHEMA ' + schema);
   const pool = connect(dbUrl, '-c search_path=' + schema);
-  const app = await buildApp(pool);
+  let code = '';
+  const app = await buildApp(pool, null, undefined, undefined, {
+    key: randomBytes(32), async send(_email, _purpose, value) { code = value; }
+  });
   t.after(async () => {
     await app.close();
     await pool.end();
@@ -37,11 +40,12 @@ test('PostgreSQL API 통합 검증', async t => {
 
   await t.test('회원가입은 7자와 129자를 거부하고 8자 비밀번호로 가입과 로그인을 허용한다', async () => {
     const email = 'length@example.invalid';
+    await request('POST', '/auth/register/request', 202, undefined, {email});
     for (const length of [7, 129]) {
-      await request('POST', '/auth/register', 400, undefined, { email, password: 'a'.repeat(length) });
+      await request('POST', '/auth/register', 400, undefined, { email, password: 'a'.repeat(length), passwordConfirm: 'a'.repeat(length), code });
     }
     const credentials = { email, password: 'a'.repeat(8) };
-    await request('POST', '/auth/register', 201, undefined, credentials);
+    await request('POST', '/auth/register', 201, undefined, { ...credentials, passwordConfirm: credentials.password, code });
     await request('POST', '/auth/login', 200, undefined, credentials);
   });
 
@@ -49,7 +53,8 @@ test('PostgreSQL API 통합 검증', async t => {
   const password = 'synthetic-test-password';
   const tokens: string[] = [];
   for (const email of accounts) {
-    await request('POST', '/auth/register', 201, undefined, { email, password });
+    await request('POST', '/auth/register/request', 202, undefined, {email});
+    await request('POST', '/auth/register', 201, undefined, { email, password, passwordConfirm: password, code });
     tokens.push((await request('POST', '/auth/login', 200, undefined, { email, password })).token);
   }
   const [owner, other] = tokens;
@@ -59,7 +64,7 @@ test('PostgreSQL API 통합 검증', async t => {
   const path = customers + '/' + saved.id;
 
   await t.test('인증, 고객 검색 및 계정 경계', async () => {
-    await request('POST', '/auth/register', 409, undefined, { email: accounts[0], password });
+    await request('POST', '/auth/register', 400, undefined, { email: accounts[0], password, passwordConfirm: password, code });
     await request('POST', '/auth/login', 401, undefined, { email: accounts[0], password: password + 'x' });
     await request('GET', customers, 401);
     await request('POST', customers, 400, owner, { ...customer, account_id: saved.id });

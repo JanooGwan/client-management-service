@@ -1,3 +1,4 @@
+import { existingAccount } from './account.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -41,7 +42,7 @@ test('월간 문구 승인, 수동 발송과 자동 예약', async t => {
   }
   async function account(email: string) {
     const credentials = { email, password: 'synthetic-test-password' };
-    const { id } = await request('POST', '/auth/register', 201, undefined, credentials);
+    const { id } = await existingAccount(pool, credentials);
     const { token } = await request('POST', '/auth/login', 200, undefined, credentials);
     return { id, token };
   }
