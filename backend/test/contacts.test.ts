@@ -121,3 +121,37 @@ test('중복 병합은 같은 계정의 같은 번호 두 건만 합치며 수�
   await a.call('GET','customers/'+second.id,undefined,404);
   assert.deepEqual(await b.call('GET','customers/'+foreign.id),foreign);
 });
+
+test('그룹 연습과 직접 발송은 계약·동의를 확인하고 그룹 밖의 같은 번호 수신 거부도 적용한다', async t => {
+  const {a,b,db,sent} = await setup(t);
+  const group = await a.call('POST','labels',{kind:'group',name:'이번 달'},201);
+  const foreign = await b.call('POST','labels',{kind:'group',name:'이번 달'},201);
+  const ids = [];
+  for (let i=1;i<=4;i++) {
+    const c = await a.add('가상 '+i,'0100000000'+i);
+    ids.push(c.id);
+    if (i!==3) await a.call('POST','customers/'+c.id+'/contracts',{product:'가상'},201);
+    if (i!==2) await a.call('PUT','customers/'+c.id+'/consent',{status:'consented',method:'확인'});
+  }
+  await a.call('PUT','labels/'+group.id+'/members',{ids:ids.slice(0,3),add:true},204);
+  const audience = {purpose:'promotion',groupId:group.id};
+  const preview = (args:object) => a.call('POST','messaging/preview',args);
+  assert.deepEqual(await preview(audience),{count:1});
+  assert.deepEqual(await preview({...audience,groupId:foreign.id}),{count:0});
+  const practice = await a.call('POST','messaging/practice',{...audience,source:'book'});
+  assert.equal(practice.count,1);
+  assert.deepEqual(practice.customers.map((c:{reason:string})=>c.reason),[null,'광고 수신 동의 미확인','유지 중인 계약 없음']);
+  const blocked = await a.add('다른 고객','01000000001');
+  await a.call('PUT','customers/'+blocked.id+'/consent',{status:'opted_out',method:'거부'});
+  assert.deepEqual(await preview(audience),{count:0});
+  await db.query("INSERT INTO messaging_senders(account_id,number) VALUES ($1,'01000000009')",[a.id]);
+  const message = {purpose:'notice',groupId:group.id,body:'가상 안내',requestId:randomUUID()};
+  const send = (body:object,status=200) => a.call('POST','messaging/send',body,status);
+  assert.equal((await send(message)).accepted,2);
+  await a.call('DELETE','labels/'+group.id,undefined,204);
+  assert.equal((await send(message)).groupName,'이번 달');
+  assert.equal((await a.call('GET','messaging/history'))[0].groupName,'이번 달');
+  await send({...message,groupId:foreign.id},409);
+  await send({...message,groupId:foreign.id,requestId:randomUUID()},409);
+  assert.deepEqual(sent,['01000000001','01000000002']);
+});
