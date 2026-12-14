@@ -103,6 +103,7 @@ function Customers({
           <h1 id="customer-title" ref={title} tabIndex={-1}>고객 수첩</h1>
           <div className="book-tools">
             {!inDemo() && <button onClick={() => setComparing(true)}>계약 명단 대조</button>}
+            {firstVisit && <LabelManager />}
             {!firstVisit && <>
             {!inDemo() && <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>}
             {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}

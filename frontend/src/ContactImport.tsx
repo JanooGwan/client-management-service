@@ -91,40 +91,42 @@ export default function ContactImport({ close, manual, done }: {
       if (!left.length) return done(message);
       setSaved(saved + added);
       setKnown(existing);
-      setChoices(left);
+      setChoices(left.map(row => ({
+        ...row, phone: existing.has(row.phone) ? row.phones.find(p => !existing.has(p))! : row.phone,
+      })));
       setFeedback(message + " 더 가져올 고객을 선택하세요.");
     });
   }
 
   return (
     <Modal title="연락처 가져오기" close={finish}>
-      <div className="contact-import">
+      <div className="contact-import contact-preview">
         {!choices.length && <>
-        <p>010 번호가 있는 고객을 가져와요. 엑셀 첫 행에는 ‘이름’, ‘전화번호’를 적고 필요하면 ‘이메일’을 추가하세요.</p>
-        <small>첫 번째 시트 · 최대 1,000행 · 2MB</small>
-        <small>선택하면 중복 확인을 위해 번호만 Meetly에 보내요. 이름과 이메일은 가져오기를 누를 때 전송해요.</small>
-        <div className="label-tools">
-          {available && <button disabled={action.busy} onClick={chooseContacts}>
-            <ContactRound size={17} />주소록에서 선택
-          </button>}
-          <input hidden ref={fileInput} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            disabled={action.busy} onChange={e => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (!file) return;
-              void action.run(async () => {
-                setChoices([]); setFeedback("");
-                const { choices: rows, invalid } = await readFile(file);
-                const note = invalid.length
-                  ? `이름·번호·이메일을 확인할 수 없는 ${invalid.length}건 제외 (${invalid.slice(0, 8).join(", ")}행${invalid.length > 8 ? " 외" : ""})` : "";
-                await preview(rows, note);
-              });
-            }} />
-          <button disabled={action.busy} onClick={() => fileInput.current?.click()}>
-            <FileSpreadsheet size={17} />엑셀 파일 선택
-          </button>
-        </div>
-        {!available && <small>휴대폰 주소록은 Meetly 앱이나 지원하는 모바일 브라우저에서 열 수 있어요.</small>}
+          <p>010 번호가 있는 고객을 가져와요. 엑셀 첫 행에는 ‘이름’, ‘전화번호’를 적고 필요하면 ‘이메일’을 추가하세요.</p>
+          <small>첫 번째 시트 · 최대 1,000행 · 2MB</small>
+          <small>선택하면 중복 확인을 위해 번호만 Meetly에 보내요. 이름과 이메일은 가져오기를 누를 때 전송해요.</small>
+          <div className="label-tools">
+            {available && <button disabled={action.busy} onClick={chooseContacts}>
+              <ContactRound size={17} />주소록에서 선택
+            </button>}
+            <input hidden ref={fileInput} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={action.busy} onChange={e => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                void action.run(async () => {
+                  setChoices([]); setFeedback("");
+                  const { choices: rows, invalid } = await readFile(file);
+                  const note = invalid.length
+                    ? `이름·번호·이메일을 확인할 수 없는 ${invalid.length}건 제외 (${invalid.slice(0, 8).join(", ")}행${invalid.length > 8 ? " 외" : ""})` : "";
+                  await preview(rows, note);
+                });
+              }} />
+            <button disabled={action.busy} onClick={() => fileInput.current?.click()}>
+              <FileSpreadsheet size={17} />엑셀 파일 선택
+            </button>
+          </div>
+          {!available && <small>휴대폰 주소록은 Meetly 앱이나 지원하는 모바일 브라우저에서 열 수 있어요.</small>}
         </>}
         {feedback && <p role="status">{feedback}</p>}
         {choices.length > 0 && <>

@@ -259,3 +259,14 @@ dialog:has(.roster) {
 .contact-import .actions { flex-wrap: wrap; }
 .contact-import .import-name { min-height: 44px; }
 .contact-import .search { width: 100%; }
+
+@media (min-height: 600px) {
+  .contact-preview .actions {
+    position: sticky;
+    bottom: -25px;
+    background: #faf9f3;
+    padding: 10px 0;
+    margin-bottom: -10px;
+  }
+  .contact-preview .import-choices { max-height: clamp(145px, 90dvh - 505px, 36dvh); }
+}
