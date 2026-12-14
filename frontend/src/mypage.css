@@ -1,0 +1,63 @@
+.account .profile-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 13px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 24px;
+}
+.profile-link:is(:hover, [aria-current]) { background: #e7d2ae; }
+.my-page { width: min(100%, 780px); }
+.my-page button { min-height: 44px; }
+.profile-summary, .profile-devices {
+  background: #fffcf6;
+  padding: clamp(18px, 3vw, 30px);
+  border-radius: 22px;
+}
+.profile-summary, .profile-devices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.profile-summary { background: #233f34; color: #fffaf3; }
+.profile-summary > div, .profile-devices li > div {
+  min-width: 0;
+  flex: 1 1 210px;
+  overflow-wrap: anywhere;
+}
+.profile-summary strong { font-size: 1.16em; }
+.profile-summary .email-status { margin: 5px 0 0; color: #d5e6d3; }
+.profile-summary button { background: #fffcf6; color: var(--ink); border: none; }
+.profile-devices { margin-top: 18px; }
+.profile-devices h2 { font-size: 1.4em; margin: 0; }
+.profile-devices p { color: var(--muted); line-height: 1.55; margin: 6px 0; }
+.profile-devices ul { padding: 0; margin: 16px 0 22px; }
+.profile-devices li { padding: 18px 0; border-block-start: 1px solid var(--line); }
+.profile-devices li:last-child { border-block-end: 1px solid var(--line); }
+.profile-devices small { display: block; color: var(--muted); margin-top: 5px; font-size: .94em; }
+.profile-devices span { display: inline-block; font-size: .88em; color: #204535; background: #e1eddf; border-radius: 14px; padding: 3px 10px; margin-left: 8px; }
+.my-page .withdraw-link { border: none; background: none; color: #853d29; margin-top: 14px; padding-inline: 4px; }
+.profile-form .withdraw-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.profile-form .withdraw-check input { width: 20px; height: 20px; min-height: 0; accent-color: var(--forest); }
+@media (max-width: 760px) {
+  .account .profile-link { padding: 0; }
+  .profile-summary, .profile-devices li { gap: 10px; }
+  .profile-summary > div, .profile-devices li > div { flex-basis: calc(100% - 38px); }
+  .profile-summary > button, .profile-devices li button { margin-left: 34px; }
+}
+.restore-account { display: grid; gap: 16px; }
+@media (max-width: 480px) {
+  .profile-summary strong { font-size: 1em; }
+  .profile-form { gap: 14px; }
+}
+@media (max-width: 340px) {
+  .signed-in .mast .brand { font-size: 20px; }
+  .signed-in .mast .brand-mark { display: none; }
+}
