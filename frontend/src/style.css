@@ -814,20 +814,6 @@ dialog::backdrop {
   }
 }
 
-.connection {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.connection i {
-  width: 7px;
-  height: 7px;
-  background: #aaa;
-  border-radius: 50%;
-}
-.connection .online {
-  background: #5e7954;
-}
 .signed-in :is(button, summary, .back, .call-customer, .profile-email, .record-text a, .choices label, .import-name) {
   min-height: 44px;
 }
@@ -896,3 +882,22 @@ dialog::backdrop {
   gap: 8px 16px;
   align-items: center;
 }
+
+.signup-address {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  overflow-wrap: anywhere;
+}
+.signup-address button, .signup-resend button {
+  min-height: 44px;
+  padding: 4px 0;
+  color: var(--forest);
+  font-size: 14px;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.signup-resend p { font-size: 14px; word-break: keep-all; }
+.signup-resend button:disabled { text-decoration: none; opacity: 1; color: var(--muted); }

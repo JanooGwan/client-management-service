@@ -2,27 +2,32 @@ import { useEffect, useState } from "react";
 import { api, useRead } from "./data";
 import { Modal, useAction } from "./ui";
 
-export function EmailDialog({ address, reset = false, close, done }: {
-  address: string; reset?: boolean; close: () => void; done: (email: string) => void;
-}) {
-  const [email, setEmail] = useState(address);
-  const [sent, setSent] = useState(false);
+export function useResendDelay() {
   const [wait, setWait] = useState(0);
-  const [code, setCode] = useState("");
-  const [password, setPassword] = useState("");
-  const [repeat, setRepeat] = useState("");
-  const { error, busy, run, clearError } = useAction();
-  const path = reset ? "/auth/reset" : "/api/email";
   useEffect(() => {
     if (!wait) return;
     const id = setTimeout(() => setWait(wait - 1), 1000);
     return () => clearTimeout(id);
   }, [wait]);
 
+  return { wait, restart: () => setWait(60) };
+}
+
+export function EmailDialog({ address, reset = false, close, done }: {
+  address: string; reset?: boolean; close: () => void; done: (email: string) => void;
+}) {
+  const [email, setEmail] = useState(address);
+  const [sent, setSent] = useState(false);
+  const { wait, restart } = useResendDelay();
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const { error, busy, run, clearError } = useAction();
+  const path = reset ? "/auth/reset" : "/api/email";
   async function send() {
     await api(path + "/request", "POST", reset ? { email: email.trim() } : {});
     setCode("");
-    setWait(60);
+    restart();
     setSent(true);
   }
   async function confirm() {

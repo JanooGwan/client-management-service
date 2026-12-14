@@ -1,3 +1,4 @@
+import { existingAccount } from './account.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -29,7 +30,7 @@ test('인증번호 범위와 만료, 재설정 후 전체 로그인 폐기', asy
   };
   const email = 'one@example.invalid', second = 'two@example.invalid', password = 'fake-old-pass';
   const login = (email: string) => post('/auth/login',200,{email,password,remember:true});
-  for (const value of [email,second]) await post('/auth/register',201,{email:value,password});
+  for (const value of [email,second]) await existingAccount(db, {email:value,password});
   const a = await login(email), b = await login(second), c = await login(email);
   const verify = '/api/email/request', check = '/api/email/confirm';
   const request = '/auth/reset/request', reset = '/auth/reset/confirm';

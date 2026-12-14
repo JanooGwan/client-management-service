@@ -1,3 +1,4 @@
+import { existingAccount } from './account.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -19,7 +20,7 @@ test('기기별 로그인 유지, 갱신 경합과 만료, 로그아웃', async 
   });
   await migrate(db);
   const credentials = { email: 'test@example.invalid', password: 'synthetic-only' };
-  await app.inject({method:'POST',url:'/auth/register',payload:credentials});
+  await existingAccount(db, credentials);
   const login = (remember: boolean) => app.inject({method:'POST',url:'/auth/login',payload:{...credentials,remember}});
   const renew = (cookie: string, id: string) => app.inject({method:'POST',url:'/auth/refresh',
     headers:{cookie,'x-meetly-refresh':id}});

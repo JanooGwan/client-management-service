@@ -1,3 +1,4 @@
+import { existingAccount } from './account.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -41,7 +42,7 @@ test('월간 문자 알림은 로그인한 기기에만 전송하고 중복·해
   const accounts = [];
   for (const name of ['owner','other']) {
     const data = { email: name + '@example.invalid', password: 'fake-pass-12345' };
-    const { id } = await request('POST','/auth/register',201,undefined,data);
+    const { id } = await existingAccount(pool, data);
     const login = await request('POST','/auth/login',200,undefined,data);
     accounts.push({ id, key: login.token });
   }

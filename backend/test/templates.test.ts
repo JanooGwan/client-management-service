@@ -1,3 +1,4 @@
+import { existingAccount } from './account.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -20,7 +21,7 @@ test('문자 템플릿을 수첩과 문자 목적별로 분리한다', async t =
   await migrate(db);
   async function login(email: string) {
     const payload = {email,password:'fake-pass-only'};
-    await app.inject({method:'POST',url:'/auth/register',payload});
+    await existingAccount(db, payload);
     return (await app.inject({method:'POST',url:'/auth/login',payload})).json().token;
   }
   const a = await login('a@example.invalid'), b = await login('b@example.invalid');

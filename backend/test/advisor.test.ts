@@ -1,3 +1,4 @@
+import { existingAccount } from './account.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -40,7 +41,7 @@ test('체험 수첩의 데이터와 발송 권한 분리', async t => {
   const password = 'synthetic-test-password';
   const tokens: string[] = [];
   for (const email of accounts) {
-    await request('POST', '/auth/register', 201, undefined, { email, password });
+    await existingAccount(pool, {email, password});
     tokens.push((await request('POST', '/auth/login', 200, undefined, { email, password })).token);
   }
   const [owner, other] = tokens;

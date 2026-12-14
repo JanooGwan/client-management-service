@@ -1,3 +1,4 @@
+import { existingAccount } from './account.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -33,7 +34,7 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
   }
   async function account(email: string): Promise<string> {
     const credentials = { email, password: 'synthetic-test-password' };
-    await request('POST', '/auth/register', 201, undefined, credentials);
+    await existingAccount(pool, credentials);
     return (await request('POST', '/auth/login', 200, undefined, credentials)).token;
   }
 
