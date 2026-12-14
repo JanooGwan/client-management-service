@@ -14,11 +14,12 @@ type Consent = {
   method: string | null;
   confirmed_at: string | null;
 };
-type Contract = { id: string; product: string; status: "active" | "cancelled" };
+type Contract = { id: string; product: string; expiresOn: string | null; status: "active" | "cancelled" };
 type CustomerSettings = { consent: Consent; contracts: Contract[] };
 type Editor =
   | { kind: "consent"; phone: string | null }
   | { kind: "product" }
+  | { kind: "expiry"; contract: Contract }
   | { kind: "status"; contract: Contract };
 
 function SettingsEditor({
@@ -40,11 +41,13 @@ function SettingsEditor({
   const [status, setStatus] = useState(consent.status);
   const [method, setMethod] = useState(consent.method ?? "");
   const [product, setProduct] = useState("");
+  const [expiry, setExpiry] = useState(editor.kind === "expiry" ? editor.contract.expiresOn ?? "" : "");
   const title =
     editor.kind === "consent"
       ? "광고성 문자 수신 동의 기록"
       : editor.kind === "product"
         ? "계약 추가"
+        : editor.kind === "expiry" ? "계약 만료일 변경"
         : editor.contract.status === "active"
           ? "해지로 변경"
           : "유지로 변경";
@@ -62,8 +65,10 @@ function SettingsEditor({
           void action.run(async () => {
             if (editor.kind === "product") {
               await api(base + "/contracts", "POST", {
-                product: product.trim(),
+                product: product.trim(), expiresOn: expiry || null,
               });
+            } else if (editor.kind === "expiry") {
+              await api(base + "/contracts/" + editor.contract.id, "PATCH", { expiresOn: expiry || null });
             } else if (editor.kind === "consent") {
               try {
                 await api(base + "/consent", "PUT", {
@@ -128,8 +133,9 @@ function SettingsEditor({
                 : "수신 상태나 확인 방법을 바꾸면 저장한 시각을 확인 일시로 기록합니다."}
             </p>
           </>
-        ) : editor.kind === "product" ? (
-          <label>
+        ) : editor.kind === "product" || editor.kind === "expiry" ? (
+          <>
+          {editor.kind === "product" ? <label>
             계약 상품명
             <input
               value={product}
@@ -138,7 +144,13 @@ function SettingsEditor({
               required
               autoFocus
             />
+          </label> : <strong>{editor.contract.product}</strong>}
+          <label>계약 만료일 (선택)
+            <input type="date" max="9999-12-31" value={expiry} onChange={e => setExpiry(e.target.value)} />
           </label>
+          {expiry && <button type="button" onClick={() => setExpiry("")}>날짜 지우기</button>}
+          <p className="muted">유지 중인 계약은 만료 30일 전부터 알림 센터에 표시돼요. 만료일이 지나도 해지로 바뀌지 않아요.</p>
+          </>
         ) : (
           <p>
             <strong>{editor.contract.product}</strong> 계약 상태를{" "}
@@ -203,19 +215,28 @@ export default function CustomerMessaging({
         {data.contracts.length ? (
           data.contracts.map((contract) => (
             <div className="contract-row" key={contract.id}>
-              <strong>{contract.product}</strong>
+              <div className="contract-description">
+                <strong>{contract.product}</strong>
+                {contract.expiresOn && <time dateTime={contract.expiresOn}>{contract.expiresOn} 만료</time>}
+              </div>
               <span className="contract-status">
                 {contract.status === "active" ? "유지" : "해지"}
               </span>
-              <button
-                aria-label={
-                  contract.product +
-                  (contract.status === "active" ? " 해지로 변경" : " 유지로 변경")
-                }
-                onClick={() => setEditor({ kind: "status", contract })}
-              >
-                {contract.status === "active" ? "해지로 변경" : "유지로 변경"}
-              </button>
+              <div className="contract-commands">
+                <button aria-label={contract.product + " 만료일 " + (contract.expiresOn ? "변경" : "추가")}
+                  onClick={() => setEditor({kind:"expiry",contract})}>
+                  만료일 {contract.expiresOn ? "변경" : "추가"}
+                </button>
+                <button
+                  aria-label={
+                    contract.product +
+                    (contract.status === "active" ? " 해지로 변경" : " 유지로 변경")
+                  }
+                  onClick={() => setEditor({ kind: "status", contract })}
+                >
+                  {contract.status === "active" ? "해지로 변경" : "유지로 변경"}
+                </button>
+              </div>
             </div>
           ))
         ) : (
