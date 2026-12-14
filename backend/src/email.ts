@@ -130,7 +130,7 @@ async function confirm(pool: pg.Pool, mail: Mailer, purpose: 'verify' | 'reset',
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const account = await client.query('SELECT id FROM accounts WHERE email=$1 AND demo_owner IS NULL FOR UPDATE', [email]);
+    const account = await client.query('SELECT id FROM accounts WHERE email=$1 AND demo_owner IS NULL FOR NO KEY UPDATE', [email]);
     const id = account.rows[0]?.id;
     const attempt = await client.query(`UPDATE email_codes SET attempts=attempts+1
       WHERE account_id=$1 AND purpose=$2 AND attempts<5 AND issued_at>now()-interval '10 minutes'

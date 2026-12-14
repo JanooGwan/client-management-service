@@ -81,12 +81,15 @@ export function EmailDialog({ address, reset = false, close, done }: {
   </Modal>;
 }
 
-export function AccountEmail({ email }: { email: string }) {
+export function AccountEmail({ email, showStatus = false }: { email: string; showStatus?: boolean }) {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState(0);
   const { data, error } = useRead<{ verified: boolean; enabled: boolean }>("/api/email", version);
   if (error) return <button onClick={() => setVersion(v => v + 1)}>이메일 상태 다시 확인</button>;
-  if (!data || (!data.enabled && !data.verified)) return null;
+  if (!data) return null;
+  if (!data.enabled && !data.verified) {
+    return showStatus ? <div className="email-status" role="status">이메일 미인증 · 현재 인증 메일을 보낼 수 없어요.</div> : null;
+  }
   return <div className="email-status">
     <span role="status">{data.verified ? "이메일 인증 완료" : "비밀번호를 잊었을 때 사용할 이메일을 인증해 주세요."}</span>
     {!data.verified && <button onClick={() => setOpen(true)}>이메일 인증</button>}

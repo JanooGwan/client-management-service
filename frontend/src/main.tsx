@@ -1,12 +1,13 @@
+import { MyPage } from "./MyPage";
 import Home from "./Home";
 import { Demo } from "./Demo";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarDays, House, LogOut, MessageSquare, UsersRound } from "lucide-react";
+import { CalendarDays, House, LogOut, MessageSquare, UsersRound, CircleUserRound } from "lucide-react";
 import Auth from "./Auth";
 import Messaging from "./Messaging";
 import Workspace from "./Workspace";
-import { api, current, markLogin, restoreLogin, session, useRead } from "./data";
+import { api, current, forgetLogin, restoreLogin, session, useRead } from "./data";
 import { Brand, useAction } from "./ui";
 import "./style.css";
 import "./workbench.css";
@@ -62,10 +63,18 @@ function App() {
   }
   const [user, setUser] = useState(current),
     [route, setRoute] = useState(location.hash.slice(1) || "home");
+  const [notice, setNotice] = useState("");
+  function signOut(message = "") {
+    forgetLogin(user?.loginId);
+    setNotice(message);
+    session(null);
+    location.hash = "home";
+  }
+  const profile = route === "profile" && user && !user.token.includes(".");
   const screenKey = user?.loginId ? user.loginId + (user.token.split(".")[1] ?? "") : user?.token;
   const action = useAction();
   useEffect(() => {
-    const sync = () => setUser(current());
+    const sync = () => { const next = current(); if (next) setNotice(""); setUser(next); };
     const move = () => {
       setRoute(location.hash.slice(1) || "home");
       window.scrollTo(0, 0);
@@ -87,7 +96,10 @@ function App() {
         <span className="mast-label">고객 관리</span>
         {user && (
           <div className="account">
-            <span>{user.email}</span>
+            {!user.token.includes(".") && <a href="#profile" className="profile-link" aria-label="마이페이지"
+              aria-current={profile ? "page" : undefined} title="마이페이지">
+              <CircleUserRound size={21} /><span>마이페이지</span>
+            </a>}
             <button className="type-toggle" aria-pressed={large} onClick={toggleType}>
               큰 글씨
             </button>
@@ -98,9 +110,7 @@ function App() {
               onClick={() =>
                 void action.run(async () => {
                   await api("/auth/logout", "POST");
-                  markLogin(null);
-                  session(null);
-                  location.hash = "home";
+                  signOut();
                 })
               }
             >
@@ -119,7 +129,7 @@ function App() {
           <a
             href="#customers"
             aria-current={
-              route !== "home" && route !== "events" &&
+              route !== "profile" && route !== "home" && route !== "events" &&
               route !== "messages" &&
               route !== "monthly"
                 ? "page"
@@ -143,7 +153,8 @@ function App() {
         </nav>
       )}
       {user ? (
-        route === "home" ? <Home key={screenKey} user={user} /> : route === "messages" || route === "monthly" ? (
+        profile ? <MyPage key={screenKey} signOut={signOut} /> :
+        route === "home" || route === "profile" ? <Home key={screenKey} user={user} /> : route === "messages" || route === "monthly" ? (
           <Messaging
             key={screenKey + route}
             initialMonthly={route === "monthly"}
@@ -153,7 +164,7 @@ function App() {
         )
       ) : (
         <main>
-          <Auth />
+          <Auth initialNotice={notice} />
         </main>
       )}
       <footer>

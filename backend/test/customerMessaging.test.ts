@@ -1,6 +1,7 @@
 import { existingAccount } from './account.ts';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { digest } from '../src/remember.ts';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { HTTPMethods } from 'fastify';
@@ -34,8 +35,12 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
   }
   async function account(email: string): Promise<string> {
     const credentials = { email, password: 'synthetic-test-password' };
-    await existingAccount(pool, credentials);
-    return (await request('POST', '/auth/login', 200, undefined, credentials)).token;
+    // Seed a version 001 session before the current login schema exists.
+    const { id } = await existingAccount(pool, credentials);
+    const token = randomBytes(32).toString('hex');
+    await pool.query("INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,now()+interval '1 day')",
+      [digest(token),id]);
+    return token;
   }
 
   // Upgrade a populated database created by the previous single-migration runner.

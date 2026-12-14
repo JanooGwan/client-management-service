@@ -72,10 +72,13 @@ export function solapiTransport(key: string, secret: string, submit = fetch): Sm
 
 type Db = pg.Pool | pg.PoolClient;
 type Sender = { number: string; brand: string | null; optOutNumber: string | null };
-async function readSender(db: Db, accountId: string): Promise<Sender | undefined> {
+async function readSender(db: Db, accountId: string, scheduleId?: string): Promise<Sender | undefined> {
   return (await db.query<Sender>(`
     SELECT number, brand, opt_out_number AS "optOutNumber" FROM messaging_senders WHERE account_id=$1
-      AND EXISTS (SELECT FROM accounts WHERE id=$1 AND demo_owner IS NULL)`, [accountId])).rows[0];
+      AND EXISTS (SELECT FROM accounts WHERE id=$1 AND demo_owner IS NULL AND withdrawal_until IS NULL)
+      AND ($2::uuid IS NULL OR EXISTS (
+        SELECT FROM monthly_schedules WHERE account_id=$1 AND id=$2 AND enabled
+      ))`, [accountId, scheduleId])).rows[0];
 }
 
 export async function senderStatus(db: Db, accountId: string, transport = configuredTransport()) {
@@ -230,15 +233,17 @@ async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, 
 }
 
 export async function sendCampaign(pool: pg.Pool, accountId: string, input: Campaign, source: Source = 'manual',
-  transport: SmsTransport | null = configuredTransport(), now = () => new Date()): Promise<DispatchResult> {
+  transport: SmsTransport | null = configuredTransport(), now = () => new Date(),
+  scheduleId?: string): Promise<DispatchResult> {
   const campaign = campaignInput.parse(input);
   const claim = await claimCampaign(pool, accountId, campaign, source, transport, now);
   if (claim) {
     for (const [index, target] of claim.targets.entries()) {
-      const sender = await readSender(pool, accountId);
       const isPromotion = campaign.purpose === 'promotion';
       const { rows } = await pool.query<{id: string; name: string; reason: string | null}>(
         checkedRecipients, eligibleParams(accountId, campaign, target.number));
+      // Cancellation of withdrawal must not restart a disabled batch.
+      const sender = await readSender(pool, accountId, scheduleId);
       const eligible = rows.filter(row => !row.reason);
       const name = rows.every(row => row.name === rows[0].name) ? rows[0]?.name : null;
       const at = now();

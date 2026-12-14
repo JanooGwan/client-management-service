@@ -35,6 +35,10 @@ JSON 본문에는 `Content-Type: application/json`을 사용한다. 가입 후 �
 | POST /auth/login | email, password와 선택 항목 remember를 보낸다. token, expires_at, loginId를 반환한다. remember가 true일 때만 갱신 쿠키를 발급한다. |
 | POST /auth/refresh | 갱신 쿠키와 X-Meetly-Refresh 헤더에 담은 loginId를 확인한 뒤 쿠키를 교체하고 새 세션을 발급한다. |
 | POST /auth/logout | 해당 로그인에서 발급한 세션과 갱신 권한을 폐기하고 204를 반환한다. |
+| GET /api/profile | 본인 email과 sessions 목록을 반환한다. 각 행은 id, device, started, current, remembered를 포함한다. |
+| POST /api/profile/logout | id에 목록의 로그인 ID 또는 전체 종료를 뜻하는 all을 넣는다. 종료에 성공하면 204를 반환한다. |
+| POST /api/profile/password | currentPassword, password, passwordConfirm을 받는다. 변경하면 모든 로그인을 종료하고 204를 반환한다. |
+| POST /api/profile/withdraw | currentPassword를 재확인한 후 모든 로그인을 종료하고 월간 예약을 중지한다. 삭제 예정 시각 withdrawalUntil을 반환한다. |
 | GET /api/email | 로그인한 계정의 이메일 인증 가능 여부와 인증 상태를 반환한다. |
 | POST /api/email/request, /api/email/confirm | 로그인한 계정으로 인증번호를 요청하고 code로 인증한다. |
 | POST /auth/reset/request, /auth/reset/confirm | email로 재설정을 요청하고 email, code, password로 비밀번호를 바꾼다. |
@@ -113,6 +117,10 @@ Content-Type: application/json
 2. API 키와 시크릿은 서버 환경 변수 `SOLAPI_API_KEY`, `SOLAPI_API_SECRET`으로 주입한다. 운영자는 DB의 `messaging_senders`에 검증된 상담사 `account_id`와 발신번호 `number`를 연결한다. 광고 발송을 활성화하는 계정에만 표시할 발신자명 `brand`와 가입을 확인한 `opt_out_number`를 설정한다. 화면에서 임의의 번호로 발신할 수 없도록 운영자 등록 방식으로 시작한다.
 3. **문자 → 직접 발송**에서 연결 상태와 대상을 확인한다. 광고성 문자는 등록 정보로 광고 표시와 무료 수신거부 문구를 보완하고 한국 시간 08:00~20:59에 발송한다. 계약 대상 중에서도 수신 동의가 필요하며 같은 번호에 거부 기록이 있으면 광고 대상에서 제외한다.
 4. **발송 결과**의 ‘접수’는 제공자가 요청을 접수한 건수다. 네트워크 중단 등으로 결과가 불명확하면 ‘확인 필요’로 표시한다. 중복 발송 방지를 위해 자동 재전송하지 않으므로 SOLAPI의 발송 기록과 대조한다. 회신은 등록한 상담사 휴대전화에서 확인한다.
+
+### 탈퇴 취소와 비밀번호 확인
+
+유예 중인 계정에서 올바른 자격으로 POST /auth/login을 호출하면 토큰 없이 409와 withdrawalUntil을 반환한다. 본인이 취소를 선택하면 기존 로그인 요청에 cancelWithdrawal을 추가해 서버에서 받은 ISO 시각을 그대로 보낸다. 유예 기간이 지나면 401을 반환한다. 로그인과 별도로 비밀번호 변경과 탈퇴 신청은 계정당 합산 분당 5회로 제한한다. 체험 수첩에서는 마이페이지 API를 사용할 수 없다. [탈퇴, 복구 및 배포 주의사항](../docs/account-templates.md)
 
 ### 로그인 제한과 프록시
 
