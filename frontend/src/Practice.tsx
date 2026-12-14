@@ -1,3 +1,4 @@
+import { GroupSelect, type Label } from "./Labels";
 import { Info } from "lucide-react";
 import MessageField, { MessageExample } from "./MessageField";
 import { useState } from "react";
@@ -21,6 +22,7 @@ const templates = {
 export default function Practice({ schedule }: { schedule?: PracticeSchedule }) {
   const book = inDemo() ? "체험 수첩" : "내 고객 수첩";
   const [source, setSource] = useState(inDemo() ? "book" : "sample");
+  const [group, setGroup] = useState<Label>();
   const [purpose, setPurpose] = useState<"promotion" | "notice">(schedule?.purpose ?? "promotion");
   const [drafts, setDrafts] = useState({ ...templates, [purpose]: schedule?.body ?? templates[purpose] });
   const body = drafts[purpose];
@@ -32,6 +34,7 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
   // Only the audience is read. The draft and the simulated receipt stay on this screen.
   const check = () => action.run(async () => {
     const next = await api<Preview>("/api/messaging/practice", "POST", {
+      ...(source === "book" && group ? { groupId: group.id } : {}),
       source, purpose, product: source === "book" ? schedule?.product ?? undefined : undefined,
     });
     if (preview && JSON.stringify(next) !== JSON.stringify(preview)) {
@@ -57,6 +60,7 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
                 <option value="book">{book} · {schedule?.product ?? "전체 상품"}</option>
               </select>
             </label>
+            {source === "book" && !schedule && <GroupSelect value={group} change={setGroup} disabled={action.busy} />}
             <label>문자 목적
               <select value={purpose} disabled={action.busy || !!schedule} onChange={e => {
                 const promotion = e.target.value === "promotion";
@@ -74,7 +78,7 @@ export default function Practice({ schedule }: { schedule?: PracticeSchedule }) 
       ) : (
         <div className="message-confirm">
           <h3 role="status">{done ? `가상 발송 ${preview.count}건 완료 · 실제 발송 0건` : `예상 수신 번호 ${preview.count}개`}</h3>
-          <p>{source === "sample" ? "가상 고객" : book} · {purpose === "promotion" ? "광고·사은품 안내" : "계약 안내"}</p>
+          <p>{source === "sample" ? "가상 고객" : group?.name || book} · {purpose === "promotion" ? "광고·사은품 안내" : "계약 안내"}</p>
           <blockquote><MessageExample text={body} /></blockquote>
           <CurrentAudience customers={preview.customers} purpose={purpose} numberCount={preview.count} />
           {!preview.count && <p>이번 발송 조건에 맞는 고객이 없어요.</p>}
