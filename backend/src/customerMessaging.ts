@@ -1,3 +1,4 @@
+import { mergeRoutes } from './merge.ts';
 import { labelRoutes } from './labels.ts';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
@@ -27,6 +28,7 @@ const consentBody = z.discriminatedUnion('status', [
 
 export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
   labelRoutes(app, pool);
+  mergeRoutes(app, pool);
   app.post('/customers/import/check', async req => {
     const {phones} = z.strictObject({phones:z.array(z.string().max(40)).min(1).max(1000)}).parse(req.body);
     const result = await pool.query(`SELECT DISTINCT normalize_kr_mobile(phone) AS mobile FROM customers

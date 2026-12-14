@@ -80,3 +80,44 @@ test('연락처 미리보기는 기존 번호만 반환하고 새 고객의 이�
   assert.equal(saved[0].email,'new@example.invalid');
   assert.equal((await a.call('GET','customers/'+saved[0].id+'/messaging')).consent.status,'unknown');
 });
+
+test('중복 병합은 같은 계정의 같은 번호 두 건만 합치며 수신 거부와 업무 기록을 보존한다', async t => {
+  const {a,b,db} = await setup(t);
+  const first = await a.add('가상 고객','01000000001');
+  const second = await a.add('가상 중복','+82 10 0000 0001');
+  const other = await a.add('동명이인','01000000002');
+  const foreign = await b.add('다른 계정','01000000001');
+  const candidates = () => a.call('GET','customers/duplicates');
+  assert.deepEqual(await b.call('GET','customers/duplicates'),[]);
+  const pair = async () => {
+    const [{customers}] = await candidates();
+    assert.equal(customers.length,2);
+    const pick = (id:string) => ({id,revision:customers.find((c:{id:string})=>c.id===id).revision});
+    return {keep:pick(first.id),remove:pick(second.id)};
+  };
+  const old = await pair();
+  await a.call('PUT','customers/'+first.id+'/consent',{status:'consented',method:'가상 확인'});
+  await a.call('PUT','customers/'+second.id+'/consent',{status:'opted_out',method:'가상 거부'});
+  await a.call('POST','customers/merge',old,409);
+  const updated = await pair();
+  await a.call('POST','customers/merge',{...updated,remove:{...old.remove,id:foreign.id}},404);
+  await a.call('POST','customers/merge',{...updated,remove:{...old.remove,id:other.id}},409);
+  await a.call('POST','customers/merge',{...updated,remove:updated.keep},400);
+  const ids = [a.id,second.id];
+  await db.query("INSERT INTO notes(account_id,customer_id,body,consulted_at) VALUES ($1,$2,'메모',now())",ids);
+  await db.query("INSERT INTO tasks(account_id,customer_id,title) VALUES ($1,$2,'할 일')",ids);
+  await db.query("INSERT INTO events(account_id,customer_id,title,starts_at,ends_at) VALUES ($1,$2,'일정',now(),now())",ids);
+  await db.query("INSERT INTO customer_contracts(account_id,customer_id,product) VALUES ($1,$2,'상품')",ids);
+  const tag = await a.call('POST','labels',{kind:'tag',name:'확인'},201);
+  await a.call('PUT','labels/'+tag.id+'/members',{ids:[first.id,second.id],add:true},204);
+  await a.call('POST','customers/merge',await pair(),204);
+  for (const table of ['notes','tasks','events','customer_contracts','customer_labels']) {
+    assert.equal((await db.query('SELECT * FROM '+table+' WHERE account_id=$1 AND customer_id=$2',[a.id,first.id])).rowCount,1);
+  }
+  assert.deepEqual(await candidates(),[]);
+  const {consent} = await a.call('GET','customers/'+first.id+'/messaging');
+  assert.equal(consent.status,'opted_out');
+  assert.equal(consent.method,'가상 거부');
+  await a.call('GET','customers/'+second.id,undefined,404);
+  assert.deepEqual(await b.call('GET','customers/'+foreign.id),foreign);
+});
