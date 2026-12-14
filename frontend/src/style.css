@@ -814,20 +814,6 @@ dialog::backdrop {
   }
 }
 
-.connection {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.connection i {
-  width: 7px;
-  height: 7px;
-  background: #aaa;
-  border-radius: 50%;
-}
-.connection .online {
-  background: #5e7954;
-}
 .signed-in :is(button, summary, .back, .call-customer, .profile-email, .record-text a, .choices label, .import-name) {
   min-height: 44px;
 }

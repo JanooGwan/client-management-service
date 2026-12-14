@@ -11,22 +11,6 @@ import { Brand, useAction } from "./ui";
 import "./style.css";
 import "./workbench.css";
 
-function Connection() {
-  const [attempt, setAttempt] = useState(0);
-  const { data, error } = useRead<{ status: string }>("/health", attempt);
-  return (
-    <span className="connection" role="status">
-      {error ? (
-        <button onClick={() => setAttempt((n) => n + 1)}>연결 재확인</button>
-      ) : (
-        <>
-          <i className={data?.status === "ok" ? "online" : ""} />
-          {data ? "서버 연결됨" : "서버 연결 확인 중"}
-        </>
-      )}
-    </span>
-  );
-}
 function MessageLink({ active }: { active: boolean }) {
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -174,7 +158,6 @@ function App() {
       )}
       <footer>
         <Brand />
-        <Connection />
       </footer>
     </div>
   );
