@@ -15,6 +15,16 @@
 
 작업 단위마다 관련 변경만 스테이징하고 차이와 검사 결과를 확인한 뒤 커밋한다. 커밋을 마치면 해당 작업 브랜치에 바로 푸시한다. 원격 추적이 없는 브랜치의 첫 푸시는 `git push -u origin HEAD`, 이후에는 `git push`를 사용한다.
 
+## 모든 main 병합
+
+사용자가 “main 병합 ㄱㄱ”처럼 요청하면 매번 [meetly-pre-merge](.agents/skills/meetly-pre-merge/SKILL.md)를 실행한다. 특정 PR, 여러 PR, develop 병합에 모두 적용한다. 스킬은 에이전트가 수행하며 GitHub Actions가 자동 실행하는 검사는 [CI 설정](.github/workflows/ci.yml)에서 확인한다.
+
+1. 기능 구현·버그 수정 시 Superpowers `test-driven-development`로 실패하는 테스트부터 작성한다.
+2. 최신 main에 합칠 변경을 gstack Review로 검토하고 gstack QA로 사용자 흐름과 예외 상황을 확인한다.
+3. 문제가 있으면 수정하고 다시 검증한다. Superpowers `verification-before-completion`으로 실제 검사 결과를 확인한다.
+4. 최신 PR의 GitHub Actions `Build and test`와 필수 검사·승인이 모두 통과한 뒤 일반 머지 커밋으로 병합한다. 실패·누락·충돌이 남으면 병합을 보류한다. main이나 PR에 새 커밋이 들어오면 다시 검증한다.
+5. 병합 후 해당 SHA의 main 빌드와 GHCR 게시, Azure 반영, 운영 `/health`와 첫 화면을 확인한다. 검사 결과와 배포 증거, 확인하지 못한 항목을 구분해 보고한다.
+
 ## develop에서 main으로 병합
 
 사용자가 “develop에서 main으로 푸시해줘”라고 요청하면 다음 절차로 병합까지 진행한다.
