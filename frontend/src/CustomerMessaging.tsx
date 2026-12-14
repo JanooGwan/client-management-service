@@ -185,10 +185,12 @@ function SettingsEditor({
 }
 
 export default function CustomerMessaging({
+  focusId,
   customer,
   notify,
   refreshCustomer,
 }: {
+  focusId?: string;
   customer: Customer;
   notify: (message: string) => void;
   refreshCustomer: () => void;
@@ -213,8 +215,8 @@ export default function CustomerMessaging({
           </button>
         </div>
         {data.contracts.length ? (
-          data.contracts.map((contract) => (
-            <div className="contract-row" key={contract.id}>
+          [...data.contracts].sort((a,b) => Number(b.id === focusId) - Number(a.id === focusId)).map((contract) => (
+            <div className="contract-row" data-highlight={contract.id === focusId || undefined} key={contract.id}>
               <div className="contract-description">
                 <strong>{contract.product}</strong>
                 {contract.expiresOn && <time dateTime={contract.expiresOn}>{contract.expiresOn} 만료</time>}
@@ -294,6 +296,7 @@ export default function CustomerMessaging({
                 ? "수신 상태를 저장했습니다."
                 : "계약을 저장했습니다.",
             );
+            window.dispatchEvent(new Event("meetly-alerts-updated"));
             setEditor(null);
             setVersion((v) => v + 1);
           }}

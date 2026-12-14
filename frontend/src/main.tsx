@@ -10,26 +10,18 @@ import { api, current, markLogin, restoreLogin, session, useRead } from "./data"
 import { Brand, useAction } from "./ui";
 import "./style.css";
 import "./workbench.css";
+import { useAlertRefresh } from "./Notifications";
+import { Bell } from "lucide-react";
 
-function MessageLink({ active }: { active: boolean }) {
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    const update = () => setVersion((v) => v + 1);
-    const timer = window.setInterval(update, 60_000);
-    window.addEventListener("focus", update);
-    window.addEventListener("meetly-monthly-updated", update);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", update);
-      window.removeEventListener("meetly-monthly-updated", update);
-    };
-  }, []);
-  const { data } = useRead<unknown[]>("/api/monthly-attention", version);
-  const count = data?.length || 0;
-  return (
+function InboxLinks({ route }: { route: string }) {
+  const { version } = useAlertRefresh();
+  const { data } = useRead<{unread:number; attention:number}>("/api/notifications?summary=true",version);
+  const count = data?.attention ?? 0;
+  const unread = data?.unread ?? 0;
+  return <>
     <a
       href={count ? "#monthly" : "#messages"}
-      aria-current={active ? "page" : undefined}
+      aria-current={route === "messages" || route === "monthly" ? "page" : undefined}
     >
       <MessageSquare /> 문자
       {count > 0 && (
@@ -37,11 +29,20 @@ function MessageLink({ active }: { active: boolean }) {
           className="message-attention"
           aria-label={`확인할 월간 발송 ${count}건`}
         >
-          {count}
+          {count > 99 ? "99+" : count}
         </b>
       )}
     </a>
-  );
+    <a href="#notifications" aria-current={route === "notifications" ? "page" : undefined}>
+      <Bell /> 알림
+      {unread > 0 && <b className="message-attention" aria-label={`읽지 않은 알림 ${unread}건`}>
+        {unread > 99 ? "99+" : unread}
+      </b>}
+    </a>
+  </>;
+}
+function currentRoute() {
+  return location.hash.startsWith("#monthly/") ? "monthly" : location.hash.slice(1) || "home";
 }
 const typeKey = "meetly-large-type";
 function App() {
@@ -67,11 +68,12 @@ function App() {
   useEffect(() => {
     const sync = () => setUser(current());
     const move = () => {
-      setRoute(location.hash.slice(1) || "home");
+      setRoute(currentRoute());
       window.scrollTo(0, 0);
     };
     window.addEventListener("folio-session", sync);
     window.addEventListener("hashchange", move);
+    move();
     return () => {
       window.removeEventListener("folio-session", sync);
       window.removeEventListener("hashchange", move);
@@ -121,7 +123,7 @@ function App() {
             aria-current={
               route !== "home" && route !== "events" &&
               route !== "messages" &&
-              route !== "monthly"
+              route !== "monthly" && route !== "notifications"
                 ? "page"
                 : undefined
             }
@@ -136,10 +138,7 @@ function App() {
             <CalendarDays />
             일정
           </a>
-          <MessageLink
-            key={screenKey}
-            active={route === "messages" || route === "monthly"}
-          />
+          <InboxLinks key={screenKey} route={route} />
         </nav>
       )}
       {user ? (

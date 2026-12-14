@@ -54,6 +54,16 @@
   align-items: center;
   gap: 12px;
 }
+.contract-description { display: grid; gap: 5px; }
+.contract-description time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.contract-commands { display: flex; gap: 8px; flex-wrap: wrap; }
+.customer-settings-form { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.customer-settings-form input[type="date"] { min-width: 0; max-width: 100%; }
+@media (max-width: 720px) {
+  .contract-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .contract-commands { grid-column: 1 / -1; }
+}
+
 .contract-row strong,
 .consent-details dd {
   overflow-wrap: anywhere;
@@ -236,14 +246,4 @@ dialog:has(.roster) {
 .phone-parts input:focus-visible {
   outline: 2px solid var(--forest);
   outline-offset: 1px;
-}
-
-.contract-description { display: grid; gap: 5px; }
-.contract-description time { color: var(--muted); font-variant-numeric: tabular-nums; }
-.contract-commands { display: flex; gap: 8px; flex-wrap: wrap; }
-.customer-settings-form { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
-.customer-settings-form input[type="date"] { min-width: 0; max-width: 100%; }
-@media (max-width: 720px) {
-  .contract-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .contract-commands { grid-column: 1 / -1; }
 }
