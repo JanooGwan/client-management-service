@@ -17,7 +17,7 @@ async function change<T>(pool: pg.Pool, req: FastifyRequest,
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
-    const owner = await db.query('SELECT password_hash FROM accounts WHERE id=$1 AND demo_owner IS NULL FOR UPDATE',
+    const owner = await db.query('SELECT password_hash FROM accounts WHERE id=$1 AND demo_owner IS NULL FOR NO KEY UPDATE',
       [req.accountId]);
     const session = await db.query('SELECT 1 FROM sessions WHERE account_id=$1 AND token_hash=$2 AND expires_at>now()',
       [req.accountId, req.sessionHash]);

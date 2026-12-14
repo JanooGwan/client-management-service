@@ -163,3 +163,21 @@ test('월간 발송 중 탈퇴를 신청하고 바로 취소해도 남은 번호
   assert.equal(restored,200);
   assert.equal(calls,1);
 });
+
+test('세션 갱신의 계정 참조 잠금과 탈퇴가 서로 기다리지 않는다', async t => {
+  const {db,id,request,token} = await setup(t);
+  const refresh = await db.connect();
+  try {
+    await refresh.query('BEGIN');
+    // Same row lock as the account foreign key check when inserting a refreshed session.
+    await refresh.query('SELECT id FROM accounts WHERE id=$1 FOR KEY SHARE',[id]);
+    const result = await Promise.race([
+      request(token,'/withdraw',{currentPassword:password}).then(r => r.statusCode),
+      new Promise(resolve => setTimeout(() => resolve('blocked'), 2500).unref())
+    ]);
+    assert.equal(result,200);
+  } finally {
+    await refresh.query('ROLLBACK');
+    refresh.release();
+  }
+});

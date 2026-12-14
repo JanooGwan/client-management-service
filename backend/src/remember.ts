@@ -34,7 +34,7 @@ export async function issueLogin(pool: pg.Pool, req: FastifyRequest, reply: Fast
     // A password reset while scrypt was running must not produce a valid login.
     const valid = await client.query(`SELECT withdrawal_until FROM accounts
       WHERE id=$1 AND password_hash=$2 AND (withdrawal_until IS NULL OR withdrawal_until>clock_timestamp())
-      FOR UPDATE`, [user.id, user.password_hash]);
+      FOR NO KEY UPDATE`, [user.id, user.password_hash]);
     if (!valid.rowCount) throw Object.assign(new Error(), { statusCode: 401 });
     const deadline: Date | null = valid.rows[0].withdrawal_until;
     if (deadline && deadline.toISOString() !== cancelWithdrawal) {
