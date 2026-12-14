@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { HTTPMethods } from 'fastify';
 import { existingAccount } from './account.ts';
+import { sendCampaign } from '../src/dispatch.ts';
 import { buildApp } from '../src/app.ts';
 import { connect, migrate } from '../src/db.ts';
 
@@ -110,7 +111,14 @@ test('중복 병합은 같은 계정의 같은 번호 두 건만 합치며 수�
   await db.query("INSERT INTO customer_contracts(account_id,customer_id,product) VALUES ($1,$2,'상품')",ids);
   const tag = await a.call('POST','labels',{kind:'tag',name:'확인'},201);
   await a.call('PUT','labels/'+tag.id+'/members',{ids:[first.id,second.id],add:true},204);
+  const campaign = await db.query(`INSERT INTO message_campaigns(account_id,request_id,payload_hash,purpose,source)
+    VALUES ($1,$2,'test','notice','monthly') RETURNING id`, [a.id,randomUUID()]);
+  const campaignId = campaign.rows[0].id;
+  await db.query(`INSERT INTO message_attempts(campaign_id,ordinal,outcome,recipient_ids)
+    VALUES ($1,1,'accepted',$2)`,[campaignId,[first.id,second.id]]);
   await a.call('POST','customers/merge',await pair(),204);
+  const history = await db.query('SELECT recipient_ids FROM message_attempts WHERE campaign_id=$1',[campaignId]);
+  assert.deepEqual(history.rows[0].recipient_ids,[first.id]);
   for (const table of ['notes','tasks','events','customer_contracts','customer_labels']) {
     assert.equal((await db.query('SELECT * FROM '+table+' WHERE account_id=$1 AND customer_id=$2',[a.id,first.id])).rowCount,1);
   }
@@ -154,4 +162,28 @@ test('그룹 연습과 직접 발송은 계약·동의를 확인하고 그룹 �
   await send({...message,groupId:foreign.id},409);
   await send({...message,groupId:foreign.id,requestId:randomUUID()},409);
   assert.deepEqual(sent,['01000000001','01000000002']);
+});
+
+test('발송 도중 그룹에서 빠진 번호는 다음 접수 직전에 제외한다', async t => {
+  const {a,db} = await setup(t);
+  const group = await a.call('POST','labels',{kind:'group',name:'알림'},201);
+  const ids:string[] = [];
+  for (const phone of ['01000000001','01000000002']) {
+    const c = await a.add('가상',phone);
+    ids.push(c.id);
+    await a.call('POST','customers/'+c.id+'/contracts',{product:'예시'},201);
+  }
+  const path = 'labels/'+group.id+'/members';
+  await a.call('PUT',path,{ids,add:true},204);
+  await db.query("INSERT INTO messaging_senders(account_id,number) VALUES ($1,'01000000009')",[a.id]);
+  const sent:string[] = [];
+  const result = await sendCampaign(db,a.id,{
+    purpose:'notice',groupId:group.id,body:'{고객명}님 안내',requestId:randomUUID()
+  },'manual',{async send(message) {
+    sent.push(message.to);
+    await a.call('PUT',path,{ids:[ids[1]],add:false},204);
+    return 'accepted';
+  }});
+  assert.equal(result.skipped,1);
+  assert.deepEqual(sent,['01000000001']);
 });

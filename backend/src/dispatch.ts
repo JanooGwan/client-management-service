@@ -90,7 +90,7 @@ const audienceCustomers = `
   SELECT c.id, c.name, normalize_kr_mobile(c.phone) AS number, CASE
     WHEN $5::uuid IS NOT NULL AND NOT EXISTS (
       SELECT FROM customer_labels m JOIN labels l ON l.id=m.label_id AND l.account_id=m.account_id
-      WHERE m.account_id=c.account_id AND m.customer_id::text=c.id::text AND m.label_id=$5 AND l.kind='group'
+      WHERE m.account_id=c.account_id AND m.customer_id=c.id AND m.label_id=$5 AND l.kind='group'
     ) THEN '그룹 외 고객'
     WHEN NOT EXISTS (SELECT FROM customer_contracts k
       WHERE k.account_id=c.account_id AND k.customer_id=c.id AND k.status='active'
@@ -277,12 +277,12 @@ export async function sendCampaign(pool: pg.Pool, accountId: string, input: Camp
 // These CTEs shadow both live tables only for this read. Sample rows never enter the contact book.
 const sampleAudience = `
   customers(account_id,id,name,phone,marketing_consent) AS (VALUES
-    ($1::uuid,1,'가상 A · 신규','01000000001','consented'),
-    ($1::uuid,2,'가상 B · 당월 해지','01000000002','consented'),
-    ($1::uuid,3,'가상 C · 유지','01000000003','unknown')
+    ($1::uuid,'00000000-0000-4000-8000-000000000001'::uuid,'가상 A · 신규','01000000001','consented'),
+    ($1::uuid,'00000000-0000-4000-8000-000000000002'::uuid,'가상 B · 당월 해지','01000000002','consented'),
+    ($1::uuid,'00000000-0000-4000-8000-000000000003'::uuid,'가상 C · 유지','01000000003','unknown')
   ), customer_contracts AS (
     SELECT account_id,id AS customer_id,'예시 상품' AS product,
-           CASE WHEN id=2 THEN 'cancelled' ELSE 'active' END AS status FROM customers
+           CASE WHEN id='00000000-0000-4000-8000-000000000002'::uuid THEN 'cancelled' ELSE 'active' END AS status FROM customers
   ),`;
 
 export function dispatchRoutes(app: FastifyInstance, pool: pg.Pool, transport = configuredTransport()) {
