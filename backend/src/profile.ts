@@ -82,6 +82,22 @@ export function profileRoutes(pool: pg.Pool) {
       return found ? reply.code(204).send() : reply.code(404).send({error:'이미 종료된 로그인이에요.'});
     });
 
+    api.post('/withdraw', { preHandler:limit }, async (req, reply) => {
+      const {currentPassword} = z.strictObject({currentPassword:credentials.shape.password}).parse(req.body);
+      const deadline = await change(pool, req, async (db, hash) => {
+        if (!await passwordMatches(currentPassword, hash)) return null;
+        const {rows} = await db.query(`UPDATE accounts SET withdrawal_until=clock_timestamp()+interval '168 hours'
+          WHERE id=$1 AND withdrawal_until IS NULL RETURNING withdrawal_until`, [req.accountId]);
+        if (!rows.length) throw Object.assign(new Error(), {statusCode:401});
+        await db.query('UPDATE monthly_schedules SET enabled=false WHERE account_id=$1 AND enabled', [req.accountId]);
+        await db.query('DELETE FROM email_codes WHERE account_id=$1', [req.accountId]);
+        await logoutAll(db, req.accountId);
+        return rows[0].withdrawal_until;
+      });
+      if (!deadline) return reply.code(400).send({error:'현재 비밀번호를 확인하세요.'});
+      return {withdrawalUntil:deadline};
+    });
+
     api.post('/password', { preHandler:limit }, async (req, reply) => {
       const data = passwordInput.parse(req.body);
       if (data.password === data.currentPassword) {

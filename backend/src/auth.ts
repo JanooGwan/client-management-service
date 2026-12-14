@@ -10,7 +10,7 @@ export const credentials = z.strictObject({
   email: z.email().max(254).transform(value => value.toLowerCase()),
   password: z.string().min(8).max(128)
 });
-const login = credentials.extend({ remember: z.boolean().optional() });
+const login = credentials.extend({ remember: z.boolean().optional(), cancelWithdrawal: z.iso.datetime().optional() });
 
 export async function passwordHash(password: string) {
   const salt = randomBytes(16).toString('hex');
@@ -66,13 +66,13 @@ export function authRoutes(app: FastifyInstance, pool: pg.Pool) {
       return reply.header('Retry-After', Math.max(1, limit.ttlInSeconds))
         .code(429).send({ error: '잠시 후 다시 시도하세요.' });
     }
-    const { email, password, remember } = login.parse(req.body);
+    const { email, password, remember, cancelWithdrawal } = login.parse(req.body);
     const result = await pool.query("SELECT id, password_hash FROM accounts WHERE email = $1 AND password_hash <> 'disabled'", [email]);
     const user = result.rows[0];
     if (!await passwordMatches(password, user?.password_hash) || !user) {
       return reply.code(401).send({ error: '이메일 또는 비밀번호를 확인하세요.' });
     }
-    return issueLogin(pool, req, reply, user, !!remember);
+    return issueLogin(pool, req, reply, user, !!remember, cancelWithdrawal);
   });
   refreshRoute(app, pool);
   app.post('/auth/logout', { preHandler: authenticate(pool) }, (req, reply) => revoke(pool, req, reply));

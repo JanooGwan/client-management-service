@@ -1,3 +1,4 @@
+import { runMonthlyWorker } from '../src/monthly.ts';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -90,4 +91,50 @@ test('비밀번호 재확인 후 변경하면 모든 로그인과 기존 인증�
   assert.equal((await db.query('SELECT * FROM remembered_logins')).rowCount,0);
   assert.equal((await login()).statusCode,401);
   assert.equal((await login(address,{password:'new-password'})).statusCode,200);
+});
+
+test('탈퇴 신청은 기존 세션과 예약을 끊고 명시적인 취소만 허용한다', async t => {
+  const {db,id,request,login,token,other} = await setup(t);
+  const second = (await login(address,{remember:true})).json().token;
+  const outsider = (await login(other)).json().token;
+  await db.query(`INSERT INTO monthly_schedules(account_id,name,day,send_time,mode,purpose)
+    VALUES ($1,'가상 일정',1,'12:00','automatic','notice')`,[id]);
+  await db.query("INSERT INTO customers(account_id,name) VALUES ($1,'가상 고객')",[id]);
+  assert.equal((await request(token,'/withdraw',{currentPassword:'wrong-pass'})).statusCode,400);
+  const result = await request(token,'/withdraw',{currentPassword:password});
+  assert.equal(result.statusCode,200);
+  const {withdrawalUntil} = result.json();
+  assert.ok(Math.abs(Date.parse(withdrawalUntil)-Date.now()-168*3600000)<10000);
+  assert.equal((await request(token)).statusCode,401);
+  assert.equal((await request(second)).statusCode,401);
+  assert.equal((await request(outsider)).statusCode,200);
+  assert.equal((await db.query('SELECT * FROM remembered_logins')).rowCount,0);
+  assert.equal((await db.query('SELECT enabled FROM monthly_schedules')).rows[0].enabled,false);
+  const pending = await login();
+  assert.equal(pending.statusCode,409);
+  assert.equal(pending.json().withdrawalUntil,withdrawalUntil);
+  assert.equal(pending.json().token,undefined);
+  assert.equal((await login(address,{password:'invalid-pass',cancelWithdrawal:withdrawalUntil})).statusCode,401);
+  const restored = await login(address,{cancelWithdrawal:withdrawalUntil});
+  assert.equal(restored.statusCode,200);
+  assert.equal((await request(restored.json().token)).statusCode,200);
+  assert.equal((await db.query('SELECT enabled FROM monthly_schedules')).rows[0].enabled,false);
+  assert.equal((await db.query('SELECT * FROM customers')).rowCount,1);
+});
+
+test('유예 만료 시 로그인과 복구를 즉시 거부하고 정리 작업은 해당 계정만 삭제한다', async t => {
+  const {db,id,request,login,token,other} = await setup(t);
+  const outsider = (await login(other)).json().token;
+  await db.query("INSERT INTO accounts(email,password_hash,demo_owner) VALUES('demo:test','disabled',$1)",[id]);
+  await db.query("INSERT INTO customers(account_id,name) VALUES ($1,'가상 고객')",[id]);
+  assert.equal((await request(token,'/withdraw',{currentPassword:password})).statusCode,200);
+  await runMonthlyWorker(db,null);
+  assert.equal((await db.query('SELECT * FROM accounts')).rowCount,3);
+  const expired = (await db.query('UPDATE accounts SET withdrawal_until=now() WHERE id=$1 RETURNING withdrawal_until',[id]))
+    .rows[0].withdrawal_until.toISOString();
+  assert.equal((await login(address,{cancelWithdrawal:expired})).statusCode,401);
+  await runMonthlyWorker(db,null);
+  assert.equal((await db.query('SELECT * FROM accounts')).rowCount,1);
+  assert.equal((await db.query('SELECT * FROM customers')).rowCount,0);
+  assert.equal((await request(outsider)).statusCode,200);
 });

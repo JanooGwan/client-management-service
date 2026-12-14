@@ -27,14 +27,26 @@ function device(req: FastifyRequest) {
 }
 
 export async function issueLogin(pool: pg.Pool, req: FastifyRequest, reply: FastifyReply,
-  user: { id: string; password_hash: string }, remember: boolean) {
+  user: { id: string; password_hash: string }, remember: boolean, cancelWithdrawal?: string) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     // A password reset while scrypt was running must not produce a valid login.
-    const valid = await client.query('SELECT id FROM accounts WHERE id=$1 AND password_hash=$2 FOR SHARE',
-      [user.id, user.password_hash]);
+    const valid = await client.query(`SELECT withdrawal_until FROM accounts
+      WHERE id=$1 AND password_hash=$2 AND (withdrawal_until IS NULL OR withdrawal_until>clock_timestamp())
+      FOR UPDATE`, [user.id, user.password_hash]);
     if (!valid.rowCount) throw Object.assign(new Error(), { statusCode: 401 });
+    const deadline: Date | null = valid.rows[0].withdrawal_until;
+    if (deadline && deadline.toISOString() !== cancelWithdrawal) {
+      await client.query('ROLLBACK');
+      return reply.code(409).send({error:'탈퇴 신청 중인 계정이에요.', withdrawalUntil:deadline});
+    }
+    if (deadline) {
+      // A stale confirmation cannot cancel a later request or restore an expired account.
+      const restored = await client.query(`UPDATE accounts SET withdrawal_until=NULL
+        WHERE id=$1 AND withdrawal_until=$2 AND withdrawal_until>clock_timestamp()`, [user.id,deadline]);
+      if (!restored.rowCount) throw Object.assign(new Error(), { statusCode:401 });
+    }
     const previous = read(req);
     if (remember || previous) {
       await client.query('DELETE FROM remembered_logins WHERE expires_at <= now() OR secret_hash=$1', [previous]);
@@ -45,7 +57,6 @@ export async function issueLogin(pool: pg.Pool, req: FastifyRequest, reply: Fast
     const loginId = remember ? (await client.query(
       'INSERT INTO remembered_logins(account_id,secret_hash,device) VALUES($1,$2,$3) RETURNING id',
       [user.id, digest(refresh), device(req)])).rows[0].id : null;
-    // Keep the original, pre-migration session path for non-persistent clients.
     const result = loginId
       ? await client.query(`INSERT INTO sessions(token_hash,account_id,login_id,expires_at)
           VALUES ($1,$2,$3,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id, loginId])

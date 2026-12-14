@@ -173,7 +173,10 @@ export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: S
       throw new MonthlyError('광고 문자의 자동 발송 시각은 한국 시간 08:00부터 21:00 전까지 지정해 주세요.', 400);
     }
     const { rows } = await pool.query(`INSERT INTO monthly_schedules (account_id,name,day,send_time,mode,purpose,product,created_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [req.accountId, name, day, time, mode, purpose, product, now()]);
+      SELECT id,$2,$3,$4,$5,$6,$7,$8 FROM accounts
+      WHERE id=$1 AND withdrawal_until IS NULL FOR SHARE RETURNING id`,
+      [req.accountId, name, day, time, mode, purpose, product, now()]);
+    if (!rows.length) throw new MonthlyError('로그인이 필요합니다.', 401);
     return reply.code(201).send(await read(req.accountId, rows[0].id, kstMonth(now())));
   });
   app.delete(base + '/:id', async (req, reply) => {
@@ -229,6 +232,8 @@ export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: S
 export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport | null, now = clock) {
   const at = now();
   const month = kstMonth(at);
+  // Use the database clock for irreversible expiry, never a simulated schedule clock.
+  await pool.query('DELETE FROM accounts WHERE withdrawal_until <= now() AND demo_owner IS NULL');
   const staleBefore = new Date(at.getTime() - claimTimeout);
   const stale = await pool.query(`SELECT o.account_id,o.schedule_id,o.month,o.request_id,o.approved_at,s.day,to_char(s.send_time,'HH24:MI') AS time,s.mode
     FROM monthly_occurrences o JOIN monthly_schedules s ON (s.account_id,s.id)=(o.account_id,o.schedule_id)
