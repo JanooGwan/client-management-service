@@ -9,8 +9,9 @@ export const campaignAudience = z.strictObject({
   product: z.string().trim().min(1).max(160).optional()
 });
 export const campaignBody = z.string().trim().min(1).max(1000);
-const campaignInput = campaignAudience.extend({ body: campaignBody, requestId: z.uuid() });
-type Audience = z.infer<typeof campaignAudience>;
+const directAudience = campaignAudience.extend({ groupId: z.uuid().optional() });
+const campaignInput = directAudience.extend({ body: campaignBody, requestId: z.uuid() });
+type Audience = z.infer<typeof directAudience>;
 type Campaign = z.infer<typeof campaignInput>;
 type Source = 'manual' | 'monthly';
 type Outcome = 'accepted' | 'failed' | 'uncertain';
@@ -72,10 +73,13 @@ export function solapiTransport(key: string, secret: string, submit = fetch): Sm
 
 type Db = pg.Pool | pg.PoolClient;
 type Sender = { number: string; brand: string | null; optOutNumber: string | null };
-async function readSender(db: Db, accountId: string): Promise<Sender | undefined> {
+async function readSender(db: Db, accountId: string, scheduleId?: string): Promise<Sender | undefined> {
   return (await db.query<Sender>(`
     SELECT number, brand, opt_out_number AS "optOutNumber" FROM messaging_senders WHERE account_id=$1
-      AND EXISTS (SELECT FROM accounts WHERE id=$1 AND demo_owner IS NULL)`, [accountId])).rows[0];
+      AND EXISTS (SELECT FROM accounts WHERE id=$1 AND demo_owner IS NULL AND withdrawal_until IS NULL)
+      AND ($2::uuid IS NULL OR EXISTS (
+        SELECT FROM monthly_schedules WHERE account_id=$1 AND id=$2 AND enabled
+      ))`, [accountId, scheduleId])).rows[0];
 }
 
 export async function senderStatus(db: Db, accountId: string, transport = configuredTransport()) {
@@ -87,6 +91,10 @@ export async function senderStatus(db: Db, accountId: string, transport = config
 // One eligibility rule drives dispatch, recipient counts and monthly exclusion reasons.
 const audienceCustomers = `
   SELECT c.id, c.name, normalize_kr_mobile(c.phone) AS number, CASE
+    WHEN $5::uuid IS NOT NULL AND NOT EXISTS (
+      SELECT FROM customer_labels m JOIN labels l ON l.id=m.label_id AND l.account_id=m.account_id
+      WHERE m.account_id=c.account_id AND m.customer_id=c.id AND m.label_id=$5 AND l.kind='group'
+    ) THEN '그룹 외 고객'
     WHEN NOT EXISTS (SELECT FROM customer_contracts k
       WHERE k.account_id=c.account_id AND k.customer_id=c.id AND k.status='active'
         AND ($3::text IS NULL OR k.product=$3))
@@ -111,7 +119,7 @@ export async function monthlyPreview(db: Db, accountId: string, scheduleId: stri
       SELECT a.recipient_ids FROM monthly_occurrences o
       JOIN message_campaigns c ON c.id=o.batch_id AND c.account_id=o.account_id
       JOIN message_attempts a ON a.campaign_id=c.id AND a.outcome='accepted'
-      WHERE o.account_id=$1 AND o.schedule_id=$5 AND o.month=$6
+      WHERE o.account_id=$1 AND o.schedule_id=$6 AND o.month=$7
     ), previous_customers AS (
       SELECT DISTINCT unnest(recipient_ids) AS id FROM previous_attempts
     ), excluded AS (
@@ -127,7 +135,7 @@ export async function monthlyPreview(db: Db, accountId: string, scheduleId: stri
 }
 
 function eligibleParams(accountId: string, audience: Audience, phone: string | null = null) {
-  return [accountId, audience.purpose, audience.product ?? null, phone];
+  return [accountId, audience.purpose, audience.product ?? null, phone, audience.groupId ?? null];
 }
 
 function promotionHours(date: Date) {
@@ -166,12 +174,12 @@ function messageContent(sender: Sender, input: Campaign, now: Date) {
 }
 
 export type DispatchResult = {
-  id: string; requestId: string; purpose: Audience['purpose']; product: string | null; source: Source;
+  id: string; requestId: string; groupName: string | null; purpose: Audience['purpose']; product: string | null; source: Source;
   createdAt: string; targetCount: number; accepted: number; failed: number; uncertain: number; skipped: number;
 };
 
 const campaignResults = `
-  SELECT c.id, c.request_id AS "requestId", c.purpose, c.product, c.source, c.created_at AS "createdAt",
+  SELECT c.id, c.request_id AS "requestId", c.purpose, c.product, c.group_name AS "groupName", c.source, c.created_at AS "createdAt",
     count(*)::int AS "targetCount",
     count(*) FILTER (WHERE a.outcome='accepted')::int AS accepted,
     count(*) FILTER (WHERE a.outcome='failed')::int AS failed,
@@ -191,14 +199,15 @@ export async function getCampaign(db: Db, accountId: string, requestId: string):
 // Commit the unique request and all attempts before contacting a provider. After an
 // interruption, replay reads the saved results and never resubmits unknown attempts.
 async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, source: Source, transport: SmsTransport | null, now: () => Date) {
-  const hash = createHash('sha256').update(JSON.stringify([source, input.purpose, input.product ?? null, input.body])).digest('hex');
+  const hash = createHash('sha256').update(JSON.stringify([source, input.purpose, input.product ?? null, input.body, ...(input.groupId ? [input.groupId] : [])])).digest('hex');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const inserted = await client.query<{ id: string }>(`INSERT INTO message_campaigns
-      (account_id,request_id,payload_hash,purpose,product,source) VALUES ($1,$2,$3,$4,$5,$6)
+      (account_id,request_id,payload_hash,purpose,product,source,group_name) VALUES ($1,$2,$3,$4,$5,$6,
+       (SELECT name FROM labels WHERE account_id=$1 AND id=$7 AND kind='group'))
       ON CONFLICT (account_id,request_id) DO NOTHING RETURNING id`,
-    [accountId, input.requestId, hash, input.purpose, input.product ?? null, source]);
+    [accountId, input.requestId, hash, input.purpose, input.product ?? null, source, input.groupId ?? null]);
     if (!inserted.rowCount) {
       const saved = await client.query('SELECT payload_hash FROM message_campaigns WHERE account_id=$1 AND request_id=$2', [accountId, input.requestId]);
       if (saved.rows[0]?.payload_hash !== hash) throw new DispatchError('이전 발송 요청과 내용이 다릅니다.');
@@ -230,15 +239,17 @@ async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, 
 }
 
 export async function sendCampaign(pool: pg.Pool, accountId: string, input: Campaign, source: Source = 'manual',
-  transport: SmsTransport | null = configuredTransport(), now = () => new Date()): Promise<DispatchResult> {
+  transport: SmsTransport | null = configuredTransport(), now = () => new Date(),
+  scheduleId?: string): Promise<DispatchResult> {
   const campaign = campaignInput.parse(input);
   const claim = await claimCampaign(pool, accountId, campaign, source, transport, now);
   if (claim) {
     for (const [index, target] of claim.targets.entries()) {
-      const sender = await readSender(pool, accountId);
       const isPromotion = campaign.purpose === 'promotion';
       const { rows } = await pool.query<{id: string; name: string; reason: string | null}>(
         checkedRecipients, eligibleParams(accountId, campaign, target.number));
+      // Cancellation of withdrawal must not restart a disabled batch.
+      const sender = await readSender(pool, accountId, scheduleId);
       const eligible = rows.filter(row => !row.reason);
       const name = rows.every(row => row.name === rows[0].name) ? rows[0]?.name : null;
       const at = now();
@@ -271,28 +282,29 @@ export async function sendCampaign(pool: pg.Pool, accountId: string, input: Camp
 // These CTEs shadow both live tables only for this read. Sample rows never enter the contact book.
 const sampleAudience = `
   customers(account_id,id,name,phone,marketing_consent) AS (VALUES
-    ($1::uuid,1,'가상 A · 신규','01000000001','consented'),
-    ($1::uuid,2,'가상 B · 당월 해지','01000000002','consented'),
-    ($1::uuid,3,'가상 C · 유지','01000000003','unknown')
+    ($1::uuid,'00000000-0000-4000-8000-000000000001'::uuid,'가상 A · 신규','01000000001','consented'),
+    ($1::uuid,'00000000-0000-4000-8000-000000000002'::uuid,'가상 B · 당월 해지','01000000002','consented'),
+    ($1::uuid,'00000000-0000-4000-8000-000000000003'::uuid,'가상 C · 유지','01000000003','unknown')
   ), customer_contracts AS (
     SELECT account_id,id AS customer_id,'예시 상품' AS product,
-           CASE WHEN id=2 THEN 'cancelled' ELSE 'active' END AS status FROM customers
+           CASE WHEN id='00000000-0000-4000-8000-000000000002'::uuid THEN 'cancelled' ELSE 'active' END AS status FROM customers
   ),`;
 
 export function dispatchRoutes(app: FastifyInstance, pool: pg.Pool, transport = configuredTransport()) {
   app.get('/messaging/sender', req => senderStatus(pool, req.accountId, transport));
   app.post('/messaging/preview', async req => {
-    const audience = campaignAudience.parse(req.body);
+    const audience = directAudience.parse(req.body);
     return (await pool.query(`SELECT count(*)::int AS count FROM (${eligibleNumbers}) n`, eligibleParams(req.accountId, audience))).rows[0];
   });
   app.post('/messaging/practice', async req => {
-    const input = campaignAudience.extend({ source: z.enum(['sample', 'book']) }).parse(req.body);
+    const input = directAudience.extend({ source: z.enum(['sample', 'book']) }).parse(req.body);
     const sample = input.source === 'sample';
+    if (sample && input.groupId) throw new DispatchError('내 고객 수첩에서 그룹을 선택하세요.', 400);
     return (await pool.query(`
       WITH ${sample ? sampleAudience : ''} audience AS (${audienceCustomers})
       SELECT count(DISTINCT number) FILTER (WHERE reason IS NULL)::int AS count,
         COALESCE(json_agg(json_build_object('id', id::text, 'name', name, 'reason', reason)
-          ORDER BY name, id), '[]'::json) AS customers FROM audience`,
+          ORDER BY name, id), '[]'::json) AS customers FROM audience WHERE reason IS DISTINCT FROM '그룹 외 고객'`,
       eligibleParams(req.accountId, input))).rows[0];
   });
   app.post('/messaging/send', req => sendCampaign(pool, req.accountId, campaignInput.parse(req.body), 'manual', transport));

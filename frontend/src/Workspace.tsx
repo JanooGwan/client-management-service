@@ -1,3 +1,4 @@
+import { LabelManager } from "./Labels";
 import DirectoryFilters, { type Filters } from "./DirectoryFilters";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -37,6 +38,7 @@ import Reconcile from "./Reconcile";
 import ContactImport from "./ContactImport";
 import CustomerMessaging from "./CustomerMessaging";
 import "./customer.css";
+import Notifications from "./Notifications";
 
 type Common = { version: number; refresh: () => void; edit: (v: Edit) => void };
 const emptyRecords = {
@@ -102,6 +104,7 @@ function Customers({
           <h1 id="customer-title" ref={title} tabIndex={-1}>고객 수첩</h1>
           <div className="book-tools">
             {!inDemo() && <button onClick={() => setComparing(true)}>계약 명단 대조</button>}
+            {firstVisit && <LabelManager />}
             {!firstVisit && <>
             {!inDemo() && <button onClick={() => setImporting(true)}><ContactRound size={16} /> 연락처 가져오기</button>}
             {showAddInHeader && <button className="primary" onClick={addCustomer}><Plus size={16} /> 고객 추가</button>}
@@ -111,7 +114,7 @@ function Customers({
         {!firstVisit && <SearchBox value={q} change={search} />}
         <DirectoryAgenda version={version} />
         <div className="book-results">
-          {!firstVisit && <DirectoryFilters q={q} filters={filters} change={filter} version={version} />}
+          {!firstVisit && <DirectoryFilters done={imported} refresh={refresh} q={q} filters={filters} change={filter} version={version} />}
           {!data ? <Status error={error} retry={refresh} /> : (
             <>
               {!data.length && !firstVisit && (
@@ -179,12 +182,13 @@ function Customers({
   );
 }
 function Records({
+  selected,
   kind,
   customer,
   version,
   refresh,
   edit,
-}: Common & { kind: Kind; customer?: Customer }) {
+}: Common & { kind: Kind; customer?: Customer; selected?: string }) {
   const [page, setPage] = useState(0),
     [from, setFrom] = useState(""),
     [to, setTo] = useState("");
@@ -199,7 +203,11 @@ function Records({
   const path = customer
     ? "/api/customers/" + customer.id + "/" + kind
     : "/api/events?" + params;
-  const { data, error } = useRead<RecordItem[]>(paged(path, page), version);
+  const [showAll, setShowAll] = useState(false);
+  const single = customer && kind === "events" && !showAll && selected;
+  const result = useRead<RecordItem[] | RecordItem>(single ? path + "/" + single : paged(path, page), version);
+  const {error} = result;
+  const data = result.data && (Array.isArray(result.data) ? result.data : [result.data]);
   const hasPeriod = Boolean(from || to);
   const firstEmptyCalendar = !customer && page === 0 && !hasPeriod && data?.length === 0;
   function resetPeriod() {
@@ -257,6 +265,7 @@ function Records({
       ) : (
         <div className="section-head">
           <h2>{labels[kind]}</h2>
+          {single && <button onClick={() => setShowAll(true)}>전체 일정 보기</button>}
           <button onClick={add}>
             <Plus size={16} />
             {labels[kind]} 추가
@@ -357,16 +366,17 @@ function Records({
   );
 }
 function Detail({
+  focus,
   id,
   notify,
   ...common
-}: Common & { id: string; notify: (message: string) => void }) {
+}: Common & { focus?: {kind:string;id:string}; id: string; notify: (message: string) => void }) {
   const { data: customer, error } = useRead<Customer>(
     "/api/customers/" + encodeURIComponent(id),
     common.version,
   );
   const [showBrief, toggleBrief] = useState(false);
-  const [kind, setKind] = useState<Kind | "messaging" | "timeline">("tasks");
+  const [kind, setKind] = useState<Kind | "messaging" | "timeline">(focus?.kind === "contract" ? "messaging" : focus?.kind === "event" ? "events" : "tasks");
   return (
     <>
       <a className="back" href="#customers">
@@ -412,6 +422,7 @@ function Detail({
               </div>
             </details>
           </div>
+          <div className="label-tools assigned-labels"><LabelManager customerId={id} /></div>
           <div className="tabs">
             {(["tasks", "notes", "events"] as Kind[]).map((k) => {
               const Icon = icons[k];
@@ -441,12 +452,13 @@ function Detail({
             <Timeline customer={customer} showBrief={showBrief} toggle={toggleBrief} {...common} />
           ) : kind === "messaging" ? (
             <CustomerMessaging
+              focusId={focus?.kind === "contract" ? focus.id : undefined}
               customer={customer}
               refreshCustomer={common.refresh}
               notify={notify}
             />
           ) : (
-            <Records key={kind} kind={kind} customer={customer} {...common} />
+            <Records key={kind} selected={focus?.kind === "event" ? focus.id : undefined} kind={kind} customer={customer} {...common} />
           )}
         </>
       )}
@@ -474,7 +486,8 @@ export default function Workspace({ route }: { route: string }) {
       edit(v);
     },
   };
-  const id = route.startsWith("customer/") ? route.slice(9) : null;
+  const [,id,kind,record] = route.startsWith("customer/") ? route.split("/") : [];
+  const focus = record && /^[a-f0-9-]{36}$/.test(record) ? {kind,id:record} : undefined;
   return (
     <main className="workspace">
       {notice && (
@@ -486,8 +499,8 @@ export default function Workspace({ route }: { route: string }) {
           </button>
         </p>
       )}
-      {id ? (
-        <Detail key={id} id={id} notify={setNotice} {...common} />
+      {route === "notifications" ? <Notifications /> : id ? (
+        <Detail key={route} focus={focus} id={id} notify={setNotice} {...common} />
       ) : route === "events" ? (
         <Records {...common} kind="events" />
       ) : (
@@ -523,6 +536,8 @@ export default function Workspace({ route }: { route: string }) {
               if (filters.sort || filters.inactiveDays) setPage(0);
             }
             refresh();
+            window.dispatchEvent(new Event("meetly-alerts-updated"));
+            if (focus && editor.kind === "events" && editor.remove) location.hash = "notifications";
             if (removed) {
               deleted.current = true;
               location.hash = "customers";

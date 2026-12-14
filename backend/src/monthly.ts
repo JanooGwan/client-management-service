@@ -128,7 +128,7 @@ async function dispatchOccurrence(pool: pg.Pool, accountId: string, id: string, 
   try {
     const batch = await sendCampaign(pool, accountId,
       { requestId: claim.request_id, purpose: claim.purpose, product: claim.product ?? undefined, body: claim.body },
-      'monthly', transport, now);
+      'monthly', transport, now, id);
     const outcome = campaignOutcome(batch);
     await pool.query(`UPDATE monthly_occurrences SET status=$4,batch_id=$5,hold_reason=$6
       WHERE account_id=$1 AND schedule_id=$2 AND month=$3`, [accountId, id, month, outcome.status, batch.id, outcome.reason]);
@@ -146,34 +146,39 @@ export async function currentSchedules(pool: pg.Pool, accountId: string, at: Dat
   return current.rows.map(row => scheduleView(row, month, at));
 }
 
+// Both the notification center and the monthly tab use the same dismissal and rollover rules.
+export async function visibleSchedules(pool: pg.Pool, accountId: string, at: Date) {
+  const previous = previousMonth(at);
+  const [current, prior] = await Promise.all([
+    currentSchedules(pool, accountId, at),
+    pool.query<Row>(selection + ' ORDER BY s.day,s.send_time,s.name,s.id', [previous, accountId])
+  ]);
+  const archived = prior.rows
+    .filter(row => row.dismissed_month !== previous && row.created_at <= monthlyDueAt(previous, row.day, row.time))
+    .map(row => scheduleView(row, previous, at))
+    .filter(schedule => schedule.attention);
+  return [...current, ...archived];
+}
+
 export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: SmsTransport | null, now = clock) {
   const base = '/monthly-schedules';
-  async function list(accountId: string, attentionOnly: boolean) {
-    const at = now();
-    const schedules = await currentSchedules(pool, accountId, at);
-    const query = selection + ' ORDER BY s.day,s.send_time,s.name,s.id';
-    if (!attentionOnly) return schedules;
-    const previous = previousMonth(at);
-    const prior = await pool.query<Row>(query, [previous, accountId]);
-    const archived = prior.rows
-      .filter(row => row.dismissed_month !== previous && row.created_at <= monthlyDueAt(previous, row.day, row.time))
-      .map(row => scheduleView(row, previous, at));
-    return [...schedules, ...archived].filter(s => s.attention);
-  }
   async function read(accountId: string, id: string, month: string) {
     const { rows } = await pool.query<Row>(selection + ' AND s.id=$3', [month, accountId, id]);
     if (!rows.length) throw new MonthlyError('예약을 찾을 수 없습니다.', 404);
     return scheduleView(rows[0], month, now());
   }
-  app.get(base, req => list(req.accountId, false));
-  app.get('/monthly-attention', req => list(req.accountId, true));
+  app.get(base, req => currentSchedules(pool, req.accountId, now()));
+  app.get('/monthly-attention', async req => (await visibleSchedules(pool, req.accountId, now())).filter(s => s.attention));
   app.post(base, async (req, reply) => {
     const { name, day, time, mode, purpose, product } = scheduleInput.parse(req.body);
     if (mode === 'automatic' && purpose === 'promotion' && (time < '08:00' || time >= '21:00')) {
       throw new MonthlyError('광고 문자의 자동 발송 시각은 한국 시간 08:00부터 21:00 전까지 지정해 주세요.', 400);
     }
     const { rows } = await pool.query(`INSERT INTO monthly_schedules (account_id,name,day,send_time,mode,purpose,product,created_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [req.accountId, name, day, time, mode, purpose, product, now()]);
+      SELECT id,$2,$3,$4,$5,$6,$7,$8 FROM accounts
+      WHERE id=$1 AND withdrawal_until IS NULL FOR SHARE RETURNING id`,
+      [req.accountId, name, day, time, mode, purpose, product, now()]);
+    if (!rows.length) throw new MonthlyError('로그인이 필요합니다.', 401);
     return reply.code(201).send(await read(req.accountId, rows[0].id, kstMonth(now())));
   });
   app.delete(base + '/:id', async (req, reply) => {
@@ -229,6 +234,8 @@ export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: S
 export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport | null, now = clock) {
   const at = now();
   const month = kstMonth(at);
+  // Use the database clock for irreversible expiry, never a simulated schedule clock.
+  await pool.query('DELETE FROM accounts WHERE withdrawal_until <= now() AND demo_owner IS NULL');
   const staleBefore = new Date(at.getTime() - claimTimeout);
   const stale = await pool.query(`SELECT o.account_id,o.schedule_id,o.month,o.request_id,o.approved_at,s.day,to_char(s.send_time,'HH24:MI') AS time,s.mode
     FROM monthly_occurrences o JOIN monthly_schedules s ON (s.account_id,s.id)=(o.account_id,o.schedule_id)

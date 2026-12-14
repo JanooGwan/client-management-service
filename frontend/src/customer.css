@@ -54,6 +54,16 @@
   align-items: center;
   gap: 12px;
 }
+.contract-description { display: grid; gap: 5px; }
+.contract-description time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.contract-commands { display: flex; gap: 8px; flex-wrap: wrap; }
+.customer-settings-form { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.customer-settings-form input[type="date"] { min-width: 0; max-width: 100%; }
+@media (max-width: 720px) {
+  .contract-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .contract-commands { grid-column: 1 / -1; }
+}
+
 .contract-row strong,
 .consent-details dd {
   overflow-wrap: anywhere;
@@ -236,4 +246,37 @@ dialog:has(.roster) {
 .phone-parts input:focus-visible {
   outline: 2px solid var(--forest);
   outline-offset: 1px;
+}
+
+.label-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.label-tools > :is(input, strong) { flex: 1 1 8em; min-width: 0; }
+.label-tools button { min-height: 44px; }
+.label-tools button[aria-pressed="true"] { color: white; background: var(--forest); }
+.assigned-labels { margin: 14px 0; }
+.assigned-labels > span {
+  padding: 5px 12px;
+  border-radius: 1em;
+  color: var(--forest);
+  background: #e6ecdf;
+}
+.contact-import { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.contact-import .actions { flex-wrap: wrap; }
+.contact-import .import-name { min-height: 44px; }
+.contact-import .search { width: 100%; }
+
+@media (min-height: 600px) {
+  .contact-preview .actions {
+    position: sticky;
+    bottom: -25px;
+    background: #faf9f3;
+    padding: 10px 0;
+    margin-bottom: -10px;
+  }
+  .contact-preview .import-choices { max-height: clamp(145px, 90dvh - 505px, 36dvh); }
 }

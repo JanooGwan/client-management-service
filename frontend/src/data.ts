@@ -47,6 +47,11 @@ export function markLogin(id?: string | null) {
     else localStorage.removeItem(remembered);
   } catch { /* Storage disabled. The current tab can still refresh. */ }
 }
+export function forgetLogin(loginId?: string | null) {
+  try {
+    if (loginId && localStorage.getItem(remembered) === loginId) markLogin(null);
+  } catch { /* No local storage to clear. */ }
+}
 if (typeof window !== "undefined") window.addEventListener("storage", event => {
   const id = current()?.loginId;
   if (event.key === remembered && id && event.newValue !== id) session(null);
@@ -65,9 +70,7 @@ async function renew(previous: Session | null, loginId: string) {
     if (previous?.token !== current()?.token) return;
     if (response.status === 401) {
       if (previous) session(null);
-      try {
-        if (localStorage.getItem(remembered) === loginId) markLogin(null);
-      } catch { /* No local storage to clear. */ }
+      forgetLogin(loginId);
       return;
     }
     if (!response.ok) throw new Error("로그인을 갱신할 수 없습니다. 잠시 후 다시 시도하세요.");
@@ -102,6 +105,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly withdrawalUntil?: string,
   ) {
     super(message);
   }
@@ -144,6 +148,7 @@ export async function api<T>(
     throw new ApiError(
       res.status,
       problem.error || "요청에 실패했습니다. 다시 시도하세요.",
+      problem.withdrawalUntil,
     );
   }
   return res.status === 204 ? (undefined as T) : res.json();

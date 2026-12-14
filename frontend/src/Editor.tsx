@@ -95,7 +95,7 @@ export default function Editor({ edit, close, done }: Props) {
       localInput(item?.ends_at ?? edit.draft?.ends_at ?? new Date(Date.now() + 3600000).toISOString()),
     );
   const [attempt, retry] = useState(0);
-  const preview = useRead<Record<Kind, number>>(
+  const preview = useRead<Record<Kind, number> & { mergeVersion: string | null }>(
     remove && isCustomer && customer
       ? "/api/customers/" + customer.id + "/deletion-preview"
       : null,
@@ -130,7 +130,8 @@ export default function Editor({ edit, close, done }: Props) {
                 kind +
                 (item ? "/" + item.id : "");
             if (remove) {
-              await api(path, "DELETE");
+              const version = isCustomer && preview.data?.mergeVersion;
+              await api(version ? path + "?mergeVersion=" + version : path, "DELETE");
               done(isCustomer);
               return;
             }

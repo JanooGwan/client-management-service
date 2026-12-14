@@ -1,6 +1,7 @@
 import { existingAccount } from './account.ts';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { digest } from '../src/remember.ts';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { HTTPMethods } from 'fastify';
@@ -34,8 +35,12 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
   }
   async function account(email: string): Promise<string> {
     const credentials = { email, password: 'synthetic-test-password' };
-    await existingAccount(pool, credentials);
-    return (await request('POST', '/auth/login', 200, undefined, credentials)).token;
+    // Seed a version 001 session before the current login schema exists.
+    const { id } = await existingAccount(pool, credentials);
+    const token = randomBytes(32).toString('hex');
+    await pool.query("INSERT INTO sessions(token_hash,account_id,expires_at) VALUES ($1,$2,now()+interval '1 day')",
+      [digest(token),id]);
+    return token;
   }
 
   // Upgrade a populated database created by the previous single-migration runner.
@@ -51,7 +56,7 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
   const unknown = { status: 'unknown', method: null, confirmed_at: null };
 
   await t.test('기존 고객의 초기값과 동의·철회·미확인 기록', async () => {
-    assert.deepEqual(await request('GET', path + '/messaging', 200, owner), { contracts: [], consent: unknown });
+    assert.deepEqual(await request('GET', path + '/messaging', 200, owner), { mergeVersion: null, contracts: [], consent: unknown });
     const consentPath = path + '/consent';
     const consent = { status: 'consented', method: '가상 신청서' };
     await request('PUT', consentPath, 400, owner, { status: 'consented', method: '   ' });
@@ -128,6 +133,22 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
     await request('PATCH', contracts + '/' + first.id, 400, owner, { status: 'unknown' });
     await request('POST', contracts, 400, owner, { product: '   ' });
     assert.deepEqual(await request('GET', path + '/messaging', 200, owner), state);
+  });
+
+  await t.test('계약 만료일은 선택 입력이며 상태 변경과 독립적으로 수정하고 지울 수 있다', async () => {
+    const contracts = path + '/contracts';
+    const product = '만료일 확인용';
+    await request('POST', contracts, 400, owner, { product, expiresOn: '2027-02-29' });
+    const created = await request('POST', contracts, 201, owner, { product, expiresOn: '2028-02-29' });
+    assert.equal(created.expiresOn, '2028-02-29');
+    const target = contracts + '/' + created.id;
+    await request('PATCH', target, 404, other, { expiresOn: null });
+    await request('PATCH', target, 400, owner, {});
+    assert.equal((await request('PATCH', target, 200, owner, { status: 'cancelled' })).expiresOn, '2028-02-29');
+    const edited = await request('PATCH', target, 200, owner, { expiresOn: '2027-01-01' });
+    assert.equal(edited.status, 'cancelled');
+    assert.equal(edited.expiresOn, '2027-01-01');
+    assert.equal((await request('PATCH', target, 200, owner, { expiresOn: null })).expiresOn, null);
   });
 
   await t.test('번호 정규화, 중복 제외, 기존 고객 보존, 계정별 가져오기', async () => {

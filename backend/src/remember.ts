@@ -15,15 +15,38 @@ function write(reply: FastifyReply, value = '', remaining = 0) {
   reply.header('Set-Cookie', cookie + '=' + value + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + remaining);
 }
 
+// Only store a coarse label. It is a hint, never proof of device identity.
+function device(req: FastifyRequest) {
+  const ua = req.headers['user-agent'] ?? '';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android 휴대폰' : 'Android 태블릿';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad|Macintosh.*Mobile/.test(ua)) return 'iPad';
+  if (/Windows/.test(ua)) return 'Windows PC';
+  if (/Macintosh/.test(ua)) return 'Mac';
+  return '웹 브라우저';
+}
+
 export async function issueLogin(pool: pg.Pool, req: FastifyRequest, reply: FastifyReply,
-  user: { id: string; password_hash: string }, remember: boolean) {
+  user: { id: string; password_hash: string }, remember: boolean, cancelWithdrawal?: string) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     // A password reset while scrypt was running must not produce a valid login.
-    const valid = await client.query('SELECT id FROM accounts WHERE id=$1 AND password_hash=$2 FOR SHARE',
-      [user.id, user.password_hash]);
+    const valid = await client.query(`SELECT withdrawal_until FROM accounts
+      WHERE id=$1 AND password_hash=$2 AND (withdrawal_until IS NULL OR withdrawal_until>clock_timestamp())
+      FOR NO KEY UPDATE`, [user.id, user.password_hash]);
     if (!valid.rowCount) throw Object.assign(new Error(), { statusCode: 401 });
+    const deadline: Date | null = valid.rows[0].withdrawal_until;
+    if (deadline && deadline.toISOString() !== cancelWithdrawal) {
+      await client.query('ROLLBACK');
+      return reply.code(409).send({error:'탈퇴 신청 중인 계정이에요.', withdrawalUntil:deadline});
+    }
+    if (deadline) {
+      // A stale confirmation cannot cancel a later request or restore an expired account.
+      const restored = await client.query(`UPDATE accounts SET withdrawal_until=NULL
+        WHERE id=$1 AND withdrawal_until=$2 AND withdrawal_until>clock_timestamp()`, [user.id,deadline]);
+      if (!restored.rowCount) throw Object.assign(new Error(), { statusCode:401 });
+    }
     const previous = read(req);
     if (remember || previous) {
       await client.query('DELETE FROM remembered_logins WHERE expires_at <= now() OR secret_hash=$1', [previous]);
@@ -32,14 +55,13 @@ export async function issueLogin(pool: pg.Pool, req: FastifyRequest, reply: Fast
     const token = secret();
     const refresh = remember ? secret() : '';
     const loginId = remember ? (await client.query(
-      'INSERT INTO remembered_logins(account_id,secret_hash) VALUES($1,$2) RETURNING id',
-      [user.id, digest(refresh)])).rows[0].id : null;
-    // Keep the original, pre-migration session path for non-persistent clients.
+      'INSERT INTO remembered_logins(account_id,secret_hash,device) VALUES($1,$2,$3) RETURNING id',
+      [user.id, digest(refresh), device(req)])).rows[0].id : null;
     const result = loginId
       ? await client.query(`INSERT INTO sessions(token_hash,account_id,login_id,expires_at)
           VALUES ($1,$2,$3,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id, loginId])
-      : await client.query(`INSERT INTO sessions(token_hash,account_id,expires_at)
-          VALUES ($1,$2,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id]);
+      : await client.query(`INSERT INTO sessions(token_hash,account_id,device,expires_at)
+          VALUES ($1,$2,$3,now()+interval '1 day') RETURNING expires_at`, [digest(token), user.id, device(req)]);
     await client.query('COMMIT');
     write(reply, refresh, remember ? 30 * 86400 : 0);
     return { token, loginId, expires_at: result.rows[0].expires_at };

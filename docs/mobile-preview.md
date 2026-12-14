@@ -16,6 +16,12 @@ GitHub의 다운로드 보관 기간은 30일이다. 미리보기는 CI 실행�
 
 로컬 빌드는 JDK 17, Android SDK Platform 35, Gradle 8.11.1 환경에서 `gradle -p mobile/android assembleDebug`를 실행한다. APK 경로는 `mobile/android/app/build/outputs/apk/debug/app-debug.apk`다. 기기 설치 제한은 제조사·관리 정책에 따라 다를 수 있다. [Android 개발자 설치 안내](https://developer.android.com/studio/run/device) · [연락처 선택 인텐트](https://developer.android.com/guide/components/intents-common#Contacts)
 
+## 엑셀 등록 확인
+
+**고객 → 연락처 가져오기 → 엑셀 파일 선택**에서 2MB 이하의 `.xlsx` 파일을 연다. 첫 번째 시트의 첫 행에는 이름, 전화번호, 이메일(선택)을 적고 아래에 가상 고객 최대 1,000명을 넣는다. 미리보기에서 기존 번호, 중복 번호와 잘못된 행을 확인하고 그룹을 골라 200명씩 저장한다. 남은 고객은 **신규 선택**으로 이어서 저장한다. 기존 고객과 수신 동의 상태가 바뀌지 않는지 확인한다.
+
+Android 앱의 엑셀 선택에는 파일 선택기가 포함된 새 APK가 필요하다. [WebView 파일 선택](https://developer.android.com/reference/android/webkit/WebChromeClient#onShowFileChooser(android.webkit.WebView,%20android.webkit.ValueCallback,%20android.webkit.WebChromeClient.FileChooserParams))과 [시스템 문서 선택기](https://developer.android.com/training/data-storage/shared/documents-files)를 사용한다. 사용자가 읽기를 허용한 문서 하나만 열고 저장소 전체 권한은 요청하지 않는다. Android 11부터는 Android/data와 Android/obb 아래 파일을 선택할 수 없다. 이전 APK에서는 브라우저에서 엑셀을 가져올 수 있다.
+
 ## 아이폰에서 테스트하기
 
 macOS에서 Xcode와 XcodeGen을 설치하고 `mobile/ios`에서 `xcodegen generate` 후 `open Meetly.xcodeproj`를 실행한다. 시뮬레이터에서는 곧바로 실행할 수 있다. 실기기는 Xcode에서 서명 팀과 사용 가능한 번들 ID를 설정한 뒤 연결한 iPhone을 선택해 실행한다. TestFlight 외부 배포는 Apple Developer Program 및 App Store Connect 설정이 필요하다. 연락처 선택 창에서 고른 고객만 앱으로 전달된다. [Apple 실기기 실행](https://developer.apple.com/documentation/xcode/running-your-app-in-simulator-or-on-a-device) · [Apple 연락처 선택기](https://developer.apple.com/documentation/contactsui/cncontactpickerviewcontroller)

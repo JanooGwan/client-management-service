@@ -101,4 +101,22 @@ test('월간 문자 알림은 로그인한 기기에만 전송하고 중복·해
   await run(15);
   assert.equal(sent.length, 4);
   assert.equal((await pool.query('SELECT * FROM push_devices')).rowCount, 0);
+
+  await t.test('여러 기기에 알리는 도중 전체 로그아웃하면 남은 기기는 건너뛴다', async () => {
+    let key = '';
+    for (let i=0; i<2; i++) {
+      const login = await request('POST','/auth/login',200,undefined,
+        {email:'owner@example.invalid', password:'fake-pass-12345'});
+      key = login.token;
+      const registration = await app.inject({method:'PUT',url:path,remoteAddress:'192.0.2.'+(i+1),
+        headers:{authorization:'Bearer '+key},payload:{token:randomUUID()}});
+      assert.equal(registration.statusCode,204);
+    }
+    let calls = 0;
+    await runPush(pool, {key:config.key, async send() {
+      if (++calls === 1) await request('POST','/api/profile/logout',204,key,{id:'all'});
+    }}, new Date('2026-12-15T10:00:00+09:00'));
+    assert.equal((await pool.query('SELECT * FROM push_devices')).rowCount,0);
+    assert.equal(calls,1);
+  });
 });

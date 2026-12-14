@@ -441,6 +441,10 @@ function ScheduleAction({
   );
 }
 
+function focused(s: Schedule) {
+  return location.hash === "#monthly/" + s.month + "/" + s.id;
+}
+
 function ArchivedAlerts({
   version,
   retry,
@@ -465,7 +469,7 @@ function ArchivedAlerts({
     >
       <h3 id="monthly-archive-heading">지난달 알림</h3>
       {archived.map((s) => (
-        <article className="monthly-row" key={s.id + "/" + s.month}>
+        <article className="monthly-row" data-highlight={focused(s) || undefined} key={s.id + "/" + s.month}>
           <div className="monthly-details">
             <p className="monthly-when">
               <Bell size={15} /> {monthLabel(s.month)} · {stateLabels[s.state]}
@@ -521,6 +525,9 @@ export default function MonthlyMessages({
       document.removeEventListener("visibilitychange", refreshVisible);
     };
   }, []);
+  useEffect(() => {
+    if (data && !version) document.querySelector(".monthly-row[data-highlight]")?.scrollIntoView({block:"center"});
+  }, [data,version]);
   function done(message: string) {
     if (choice && choice !== "create" && choice.kind === "send") onDispatch();
     window.dispatchEvent(new Event("meetly-monthly-updated"));
@@ -564,7 +571,7 @@ export default function MonthlyMessages({
             s.state !== "review" &&
             !s.batch_id;
           return (
-            <article key={s.id} className="monthly-row">
+            <article key={s.id} data-highlight={focused(s) || undefined} className="monthly-row">
               <div className="monthly-details">
                 <p className="monthly-when">
                   <CalendarDays size={15} />

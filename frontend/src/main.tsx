@@ -1,35 +1,28 @@
+import { MyPage } from "./MyPage";
 import Home from "./Home";
 import { Demo } from "./Demo";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarDays, House, LogOut, MessageSquare, UsersRound } from "lucide-react";
+import { CalendarDays, House, LogOut, MessageSquare, UsersRound, CircleUserRound } from "lucide-react";
 import Auth from "./Auth";
 import Messaging from "./Messaging";
 import Workspace from "./Workspace";
-import { api, current, markLogin, restoreLogin, session, useRead } from "./data";
+import { api, current, forgetLogin, restoreLogin, session, useRead } from "./data";
 import { Brand, useAction } from "./ui";
 import "./style.css";
 import "./workbench.css";
+import { useAlertRefresh } from "./Notifications";
+import { Bell } from "lucide-react";
 
-function MessageLink({ active }: { active: boolean }) {
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    const update = () => setVersion((v) => v + 1);
-    const timer = window.setInterval(update, 60_000);
-    window.addEventListener("focus", update);
-    window.addEventListener("meetly-monthly-updated", update);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", update);
-      window.removeEventListener("meetly-monthly-updated", update);
-    };
-  }, []);
-  const { data } = useRead<unknown[]>("/api/monthly-attention", version);
-  const count = data?.length || 0;
-  return (
+function InboxLinks({ route }: { route: string }) {
+  const { version } = useAlertRefresh();
+  const { data } = useRead<{unread:number; attention:number}>("/api/notifications?summary=true",version);
+  const count = data?.attention ?? 0;
+  const unread = data?.unread ?? 0;
+  return <>
     <a
       href={count ? "#monthly" : "#messages"}
-      aria-current={active ? "page" : undefined}
+      aria-current={route === "messages" || route === "monthly" ? "page" : undefined}
     >
       <MessageSquare /> 문자
       {count > 0 && (
@@ -37,11 +30,20 @@ function MessageLink({ active }: { active: boolean }) {
           className="message-attention"
           aria-label={`확인할 월간 발송 ${count}건`}
         >
-          {count}
+          {count > 99 ? "99+" : count}
         </b>
       )}
     </a>
-  );
+    <a href="#notifications" aria-current={route === "notifications" ? "page" : undefined}>
+      <Bell /> 알림
+      {unread > 0 && <b className="message-attention" aria-label={`읽지 않은 알림 ${unread}건`}>
+        {unread > 99 ? "99+" : unread}
+      </b>}
+    </a>
+  </>;
+}
+function currentRoute() {
+  return location.hash.startsWith("#monthly/") ? "monthly" : location.hash.slice(1) || "home";
 }
 const typeKey = "meetly-large-type";
 function App() {
@@ -62,16 +64,25 @@ function App() {
   }
   const [user, setUser] = useState(current),
     [route, setRoute] = useState(location.hash.slice(1) || "home");
+  const [notice, setNotice] = useState("");
+  function signOut(message = "") {
+    forgetLogin(user?.loginId);
+    setNotice(message);
+    session(null);
+    location.hash = "home";
+  }
+  const profile = route === "profile" && user && !user.token.includes(".");
   const screenKey = user?.loginId ? user.loginId + (user.token.split(".")[1] ?? "") : user?.token;
   const action = useAction();
   useEffect(() => {
-    const sync = () => setUser(current());
+    const sync = () => { const next = current(); if (next) setNotice(""); setUser(next); };
     const move = () => {
-      setRoute(location.hash.slice(1) || "home");
+      setRoute(currentRoute());
       window.scrollTo(0, 0);
     };
     window.addEventListener("folio-session", sync);
     window.addEventListener("hashchange", move);
+    move();
     return () => {
       window.removeEventListener("folio-session", sync);
       window.removeEventListener("hashchange", move);
@@ -87,7 +98,10 @@ function App() {
         <span className="mast-label">고객 관리</span>
         {user && (
           <div className="account">
-            <span>{user.email}</span>
+            {!user.token.includes(".") && <a href="#profile" className="profile-link" aria-label="마이페이지"
+              aria-current={profile ? "page" : undefined} title="마이페이지">
+              <CircleUserRound size={21} /><span>마이페이지</span>
+            </a>}
             <button className="type-toggle" aria-pressed={large} onClick={toggleType}>
               큰 글씨
             </button>
@@ -98,9 +112,7 @@ function App() {
               onClick={() =>
                 void action.run(async () => {
                   await api("/auth/logout", "POST");
-                  markLogin(null);
-                  session(null);
-                  location.hash = "home";
+                  signOut();
                 })
               }
             >
@@ -119,9 +131,9 @@ function App() {
           <a
             href="#customers"
             aria-current={
-              route !== "home" && route !== "events" &&
+              route !== "profile" && route !== "home" && route !== "events" &&
               route !== "messages" &&
-              route !== "monthly"
+              route !== "monthly" && route !== "notifications"
                 ? "page"
                 : undefined
             }
@@ -136,14 +148,12 @@ function App() {
             <CalendarDays />
             일정
           </a>
-          <MessageLink
-            key={screenKey}
-            active={route === "messages" || route === "monthly"}
-          />
+          <InboxLinks key={screenKey} route={route} />
         </nav>
       )}
       {user ? (
-        route === "home" ? <Home key={screenKey} user={user} /> : route === "messages" || route === "monthly" ? (
+        profile ? <MyPage key={screenKey} signOut={signOut} /> :
+        route === "home" || route === "profile" ? <Home key={screenKey} user={user} /> : route === "messages" || route === "monthly" ? (
           <Messaging
             key={screenKey + route}
             initialMonthly={route === "monthly"}
@@ -153,7 +163,7 @@ function App() {
         )
       ) : (
         <main>
-          <Auth />
+          <Auth initialNotice={notice} />
         </main>
       )}
       <footer>

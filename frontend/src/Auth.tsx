@@ -10,8 +10,8 @@ import {
   Check,
   Paperclip,
 } from "lucide-react";
-import { api, markLogin, session } from "./data";
-import { useAction } from "./ui";
+import { api, ApiError, dateTime, markLogin, session } from "./data";
+import { Modal, useAction } from "./ui";
 
 const minPasswordLength = 8;
 
@@ -76,7 +76,7 @@ function PasswordField({ value, onChange, register, confirm = false, disabled }:
   </div>;
 }
 
-export default function Auth() {
+export default function Auth({ initialNotice }: { initialNotice: string }) {
   const [step, setStep] = useState<"login" | "signup" | "verify">("login");
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
@@ -85,7 +85,8 @@ export default function Auth() {
   const [sentTo, setSentTo] = useState("");
   const [reset, setReset] = useState(false);
   const [remember, setRemember] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(initialNotice);
+  const [deadline, setDeadline] = useState("");
   const { wait, restart } = useResendDelay();
   const { run, error, busy, clearError } = useAction();
   const register = step !== "login";
@@ -113,7 +114,7 @@ export default function Auth() {
     setStep("verify");
   }
 
-  async function submit() {
+  async function submit(cancelWithdrawal?: string) {
     const data = { email: address, password: pass };
     if (step === "signup") {
       if (pass !== repeat) throw new Error("비밀번호가 서로 달라요. 다시 확인해 주세요.");
@@ -126,11 +127,20 @@ export default function Auth() {
       setNotice("가입을 마쳤어요. 새 계정으로 로그인하세요.");
       return;
     }
-    const result = await api<{ token: string; loginId: string | null }>(
-      "/auth/login", "POST", { ...data, remember },
-    );
-    markLogin(result.loginId);
-    session({ email: address, token: result.token, loginId: result.loginId });
+    try {
+      const result = await api<{ token: string; loginId: string | null }>(
+        "/auth/login", "POST", { ...data, remember, cancelWithdrawal },
+      );
+      markLogin(result.loginId);
+      session({ email: address, token: result.token, loginId: result.loginId });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && error.withdrawalUntil) {
+        setDeadline(error.withdrawalUntil);
+        return;
+      }
+      setDeadline("");
+      throw error;
+    }
   }
 
   return (
@@ -199,6 +209,16 @@ export default function Auth() {
           {!register && <button className="forgot" disabled={busy} onClick={() => setReset(true)}>
             비밀번호를 잊으셨나요?
           </button>}
+          {deadline && <Modal title="탈퇴 취소" close={() => { if (!busy) { setDeadline(""); setPass(""); } }}>
+            <div className="email-form restore-account">
+              <p>탈퇴를 신청한 계정이에요. {dateTime(deadline)}에 계정과 고객 기록이 삭제될 예정이에요.</p>
+              <p>계속 사용하려면 탈퇴를 취소하세요. 중지된 월간 문자 예약은 다시 시작되지 않아요.</p>
+              <div className="row-actions">
+                <button className="primary" disabled={busy} onClick={() => void run(() => submit(deadline))}>탈퇴 취소하고 로그인</button>
+                <button disabled={busy} onClick={() => { setDeadline(""); setPass(""); }}>돌아가기</button>
+              </div>
+            </div>
+          </Modal>}
           {reset && <EmailDialog address={email} reset close={() => setReset(false)} done={address => {
             setReset(false);
             setEmail(address);

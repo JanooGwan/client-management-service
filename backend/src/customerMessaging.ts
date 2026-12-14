@@ -1,16 +1,22 @@
+import { mergeRoutes } from './merge.ts';
+import { labelRoutes } from './labels.ts';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { customerParams, found, matchesStoredPhone } from './customers.ts';
+import { customerParams, found, matchesStoredPhone, mergeGuard } from './customers.ts';
 
 const importBody = z.strictObject({
+  groupId: z.uuid().optional(),
   contacts: z.array(z.strictObject({
     name: z.string().trim().min(1).max(160),
+    email: z.email().max(254).optional(),
     phone: z.string().max(40)
   })).min(1).max(200)
 });
-const contractBody = z.strictObject({ product: z.string().trim().min(1).max(160) });
-const contractUpdate = z.strictObject({ status: z.enum(['active', 'cancelled']) });
+const expiresOn = z.iso.date().refine(value => !value.startsWith('0000')).nullish();
+const contractBody = z.strictObject({ product: z.string().trim().min(1).max(160), expiresOn });
+const contractUpdate = z.strictObject({ status: z.enum(['active', 'cancelled']).optional(), expiresOn })
+  .refine(change => change.status !== undefined || change.expiresOn !== undefined);
 const contractParams = customerParams.extend({ contractId: z.uuid() });
 const expectedPhone = z.string().max(40).nullish();
 const consentBody = z.discriminatedUnion('status', [
@@ -23,27 +29,41 @@ const consentBody = z.discriminatedUnion('status', [
 ]);
 
 export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
-  app.post('/customers/import', { bodyLimit: 192 * 1024 }, async req => {
-    const { contacts } = importBody.parse(req.body);
+  labelRoutes(app, pool);
+  mergeRoutes(app, pool);
+  app.post('/customers/import/check', async req => {
+    const {phones} = z.strictObject({phones:z.array(z.string().max(40)).min(1).max(1000)}).parse(req.body);
+    const result = await pool.query(`SELECT DISTINCT normalize_kr_mobile(phone) AS mobile FROM customers
+      WHERE account_id=$1 AND normalize_kr_mobile(phone) IN
+        (SELECT normalize_kr_mobile(value) FROM unnest($2::text[]) AS value)`,[req.accountId,phones]);
+    return result.rows.map(r => r.mobile);
+  });
+  app.post('/customers/import', { bodyLimit: 256 * 1024 }, async req => {
+    const { contacts, groupId } = importBody.parse(req.body);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       // Serialize imports for this account. The next statement sees the preceding import's commit.
       found((await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE', [req.accountId])).rows);
+      if (groupId) found((await client.query(
+        "SELECT id FROM labels WHERE account_id=$1 AND id=$2 AND kind='group' FOR KEY SHARE",
+        [req.accountId,groupId])).rows);
       const result = await client.query(`
         WITH input AS (
-          SELECT name, normalize_kr_mobile(phone) AS phone, ordinal
-          FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS items(name, phone, ordinal)
+          SELECT name, normalize_kr_mobile(phone) AS phone, email, ordinal
+          FROM unnest($2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS items(name, phone, email, ordinal)
         ), unique_contacts AS (
-          SELECT DISTINCT ON (phone) name, phone FROM input
+          SELECT DISTINCT ON (phone) name, phone, email FROM input
           WHERE phone IS NOT NULL ORDER BY phone, ordinal
         )
-        INSERT INTO customers (account_id, name, phone)
-        SELECT $1, candidate.name, candidate.phone FROM unique_contacts candidate
+        INSERT INTO customers (account_id, name, phone, email)
+        SELECT $1, candidate.name, candidate.phone, candidate.email FROM unique_contacts candidate
         WHERE NOT EXISTS (
           SELECT 1 FROM customers c
           WHERE c.account_id=$1 AND normalize_kr_mobile(c.phone)=candidate.phone
-        )`, [req.accountId, contacts.map(contact => contact.name), contacts.map(contact => contact.phone)]);
+        ) RETURNING id`, [req.accountId, contacts.map(c => c.name), contacts.map(c => c.phone), contacts.map(c => c.email ?? null)]);
+      if (groupId) await client.query('INSERT INTO customer_labels SELECT $1,$2,unnest($3::uuid[])',
+        [req.accountId,groupId,result.rows.map(r => r.id)]);
       await client.query('COMMIT');
       const added = result.rowCount ?? 0;
       return { added, skipped: contacts.length - added };
@@ -59,10 +79,11 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.get(path + '/messaging', async req => {
     const { customerId } = customerParams.parse(req.params);
     return found((await pool.query(`
-      SELECT json_build_object('status', c.marketing_consent, 'method', c.marketing_consent_method,
+      SELECT c.merge_version AS "mergeVersion",
+             json_build_object('status', c.marketing_consent, 'method', c.marketing_consent_method,
                'confirmed_at', c.marketing_consent_confirmed_at) AS consent,
              COALESCE((
-               SELECT json_agg(json_build_object('id', k.id, 'product', k.product, 'status', k.status)
+               SELECT json_agg(json_build_object('id', k.id, 'product', k.product, 'status', k.status, 'expiresOn', k.expires_on)
                                ORDER BY k.product, k.id)
                FROM customer_contracts k WHERE k.account_id=c.account_id AND k.customer_id=c.id
              ), '[]'::json) AS contracts
@@ -71,6 +92,7 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
 
   app.put(path + '/consent', async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
+    const { mergeVersion } = mergeGuard.parse(req.query);
     const { status, method, expectedPhone } = consentBody.parse(req.body);
     const result = await pool.query(`
       UPDATE customers SET marketing_consent=$3, marketing_consent_method=$4,
@@ -80,29 +102,32 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
                ELSE now()
              END
       WHERE account_id=$1 AND id=$2 AND ($5::boolean OR ${matchesStoredPhone('$6')})
+        AND merge_version IS NOT DISTINCT FROM $7::uuid
       RETURNING json_build_object('status', marketing_consent, 'method', marketing_consent_method,
                                   'confirmed_at', marketing_consent_confirmed_at) AS consent`,
-      [req.accountId, customerId, status, status === 'unknown' ? null : method, expectedPhone === undefined, expectedPhone]);
+      [req.accountId, customerId, status, status === 'unknown' ? null : method, expectedPhone === undefined, expectedPhone, mergeVersion]);
     if (result.rowCount) return result.rows[0].consent;
     found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2', [req.accountId, customerId])).rows);
-    return reply.code(409).send({ error: '전화번호가 변경되었습니다. 현재 번호를 확인한 뒤 다시 기록하세요.' });
+    return reply.code(409).send({ error: '고객 정보가 바뀌었어요. 전화번호와 수신 상태를 다시 확인해 주세요.' });
   });
 
   app.post(path + '/contracts', async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
-    const { product } = contractBody.parse(req.body);
+    const { product, expiresOn } = contractBody.parse(req.body);
     const contract = found((await pool.query(`
-      INSERT INTO customer_contracts (account_id, customer_id, product)
-      SELECT account_id, id, $3 FROM customers WHERE account_id=$1 AND id=$2
-      RETURNING id, product, status`, [req.accountId, customerId, product])).rows);
+      INSERT INTO customer_contracts (account_id, customer_id, product, expires_on)
+      SELECT account_id, id, $3, $4 FROM customers WHERE account_id=$1 AND id=$2
+      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, product, expiresOn])).rows);
     return reply.code(201).send(contract);
   });
 
   app.patch(path + '/contracts/:contractId', async req => {
     const { customerId, contractId } = contractParams.parse(req.params);
-    const { status } = contractUpdate.parse(req.body);
+    const { status, expiresOn } = contractUpdate.parse(req.body);
     return found((await pool.query(`
-      UPDATE customer_contracts SET status=$4 WHERE account_id=$1 AND customer_id=$2 AND id=$3
-      RETURNING id, product, status`, [req.accountId, customerId, contractId, status])).rows);
+      UPDATE customer_contracts SET status=coalesce($4,status),
+        expires_on=CASE WHEN $5 THEN $6::date ELSE expires_on END
+      WHERE account_id=$1 AND customer_id=$2 AND id=$3
+      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, contractId, status, expiresOn !== undefined, expiresOn])).rows);
   });
 }
