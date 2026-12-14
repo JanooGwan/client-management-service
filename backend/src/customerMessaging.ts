@@ -13,8 +13,10 @@ const importBody = z.strictObject({
     phone: z.string().max(40)
   })).min(1).max(200)
 });
-const contractBody = z.strictObject({ product: z.string().trim().min(1).max(160) });
-const contractUpdate = z.strictObject({ status: z.enum(['active', 'cancelled']) });
+const expiresOn = z.iso.date().refine(value => !value.startsWith('0000')).nullish();
+const contractBody = z.strictObject({ product: z.string().trim().min(1).max(160), expiresOn });
+const contractUpdate = z.strictObject({ status: z.enum(['active', 'cancelled']).optional(), expiresOn })
+  .refine(change => change.status !== undefined || change.expiresOn !== undefined);
 const contractParams = customerParams.extend({ contractId: z.uuid() });
 const expectedPhone = z.string().max(40).nullish();
 const consentBody = z.discriminatedUnion('status', [
@@ -81,7 +83,7 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
              json_build_object('status', c.marketing_consent, 'method', c.marketing_consent_method,
                'confirmed_at', c.marketing_consent_confirmed_at) AS consent,
              COALESCE((
-               SELECT json_agg(json_build_object('id', k.id, 'product', k.product, 'status', k.status)
+               SELECT json_agg(json_build_object('id', k.id, 'product', k.product, 'status', k.status, 'expiresOn', k.expires_on)
                                ORDER BY k.product, k.id)
                FROM customer_contracts k WHERE k.account_id=c.account_id AND k.customer_id=c.id
              ), '[]'::json) AS contracts
@@ -111,19 +113,21 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
 
   app.post(path + '/contracts', async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
-    const { product } = contractBody.parse(req.body);
+    const { product, expiresOn } = contractBody.parse(req.body);
     const contract = found((await pool.query(`
-      INSERT INTO customer_contracts (account_id, customer_id, product)
-      SELECT account_id, id, $3 FROM customers WHERE account_id=$1 AND id=$2
-      RETURNING id, product, status`, [req.accountId, customerId, product])).rows);
+      INSERT INTO customer_contracts (account_id, customer_id, product, expires_on)
+      SELECT account_id, id, $3, $4 FROM customers WHERE account_id=$1 AND id=$2
+      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, product, expiresOn])).rows);
     return reply.code(201).send(contract);
   });
 
   app.patch(path + '/contracts/:contractId', async req => {
     const { customerId, contractId } = contractParams.parse(req.params);
-    const { status } = contractUpdate.parse(req.body);
+    const { status, expiresOn } = contractUpdate.parse(req.body);
     return found((await pool.query(`
-      UPDATE customer_contracts SET status=$4 WHERE account_id=$1 AND customer_id=$2 AND id=$3
-      RETURNING id, product, status`, [req.accountId, customerId, contractId, status])).rows);
+      UPDATE customer_contracts SET status=coalesce($4,status),
+        expires_on=CASE WHEN $5 THEN $6::date ELSE expires_on END
+      WHERE account_id=$1 AND customer_id=$2 AND id=$3
+      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, contractId, status, expiresOn !== undefined, expiresOn])).rows);
   });
 }

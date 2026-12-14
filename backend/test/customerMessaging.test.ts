@@ -135,6 +135,22 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
     assert.deepEqual(await request('GET', path + '/messaging', 200, owner), state);
   });
 
+  await t.test('계약 만료일은 선택 입력이며 상태 변경과 독립적으로 수정하고 지울 수 있다', async () => {
+    const contracts = path + '/contracts';
+    const product = '만료일 확인용';
+    await request('POST', contracts, 400, owner, { product, expiresOn: '2027-02-29' });
+    const created = await request('POST', contracts, 201, owner, { product, expiresOn: '2028-02-29' });
+    assert.equal(created.expiresOn, '2028-02-29');
+    const target = contracts + '/' + created.id;
+    await request('PATCH', target, 404, other, { expiresOn: null });
+    await request('PATCH', target, 400, owner, {});
+    assert.equal((await request('PATCH', target, 200, owner, { status: 'cancelled' })).expiresOn, '2028-02-29');
+    const edited = await request('PATCH', target, 200, owner, { expiresOn: '2027-01-01' });
+    assert.equal(edited.status, 'cancelled');
+    assert.equal(edited.expiresOn, '2027-01-01');
+    assert.equal((await request('PATCH', target, 200, owner, { expiresOn: null })).expiresOn, null);
+  });
+
   await t.test('번호 정규화, 중복 제외, 기존 고객 보존, 계정별 가져오기', async () => {
     const importPath = base + '/import';
     const selected = { contacts: [

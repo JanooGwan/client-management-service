@@ -78,6 +78,14 @@ Content-Type: application/json
 
 일시는 `2026-11-23T09:00:00+09:00`처럼 시간대가 있는 ISO 8601 문자열로 입력한다. 응답은 UTC로 직렬화되며 클라이언트가 사용자 시간대로 표시한다.
 
+## 알림 센터
+
+배포 전에 `npm run migrate`로 `016-contract-expiry.sql`, `017-notification-reads.sql`을 적용한다. 푸시 설정은 필요 없다. [알림 종류별 표시 기간](../docs/decisions.md#알림-센터-2026-12-14)을 참고한다.
+
+- 고객 계약 등록과 수정에서 `expiresOn`에 날짜(`YYYY-MM-DD`)를 선택 입력한다. 수정할 때 빠진 필드는 유지하고 `null`을 보내면 만료일을 지운다.
+- `GET /api/notifications`는 현재 수첩의 알림 목록 `items`, 안 읽은 수 `unread`, 기존 문자 메뉴의 확인 필요 건수 `attention`을 반환한다. `?summary=true`로 두 건수만 받는다. 클라이언트는 화면이 보일 때 1분 간격으로 갱신한다.
+- `PUT /api/notifications/read`에 알림 키 목록 `keys`(1~200개)와 `read`(true 또는 false)를 전송한다. 성공하면 204를 반환한다. 해당 수첩에서 현재 볼 수 없는 키가 하나라도 있으면 전체 요청을 거부한다. 읽음 기록에 고객 정보와 알림 본문을 복사하지 않는다. 원본이 삭제되면 관련 읽음 기록도 삭제된다.
+
 ## 실데이터 파일럿 준비
 
 [계정 복구와 템플릿 운영 안내](../docs/account-templates.md)에 따라 HTTPS와 SMTP를 설정한다. 백업에는 고객 정보와 인증 데이터가 들어가므로 접근을 제한하고 암호화·만료 정책을 적용한다.
