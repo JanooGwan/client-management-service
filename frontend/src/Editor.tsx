@@ -2,6 +2,7 @@ import { displayPhone } from "./phone";
 import { useState } from "react";
 import {
   api,
+  ApiError,
   labels,
   localInput,
   paged,
@@ -9,21 +10,24 @@ import {
   LIMIT,
   type Kind,
   type Customer,
+  type CustomerDetail,
   type RecordItem,
 } from "./data";
 import PhoneField from "./PhoneField";
 import { Modal, Pages, SearchBox, Status, useAction } from "./ui";
 
 export type Edit = {
-  kind: Kind | "customer";
-  customer?: Customer;
   item?: RecordItem;
   draft?: { title: string; starts_at: string; ends_at: string };
   remove?: boolean;
-};
+} & (
+  | { kind: "customer"; customer?: CustomerDetail }
+  | { kind: Kind; customer?: Customer }
+);
 type Props = {
   edit: Edit;
   close: () => void;
+  refreshCustomer: () => void;
   done: (removedCustomer?: boolean) => void;
 };
 
@@ -83,7 +87,7 @@ function Picker({
     </div>
   );
 }
-export default function Editor({ edit, close, done }: Props) {
+export default function Editor({ edit, close, done, refreshCustomer }: Props) {
   const { kind, customer, item, remove } = edit;
   const isCustomer = kind === "customer",
     existing = isCustomer ? customer : item;
@@ -95,26 +99,36 @@ export default function Editor({ edit, close, done }: Props) {
       localInput(item?.ends_at ?? edit.draft?.ends_at ?? new Date(Date.now() + 3600000).toISOString()),
     );
   const [attempt, retry] = useState(0);
-  const preview = useRead<Record<Kind, number> & { mergeVersion: string | null }>(
+  const [conflict, setConflict] = useState(false);
+  const preview = useRead<Record<Kind, number> & { name: string; version: string }>(
     remove && isCustomer && customer
       ? "/api/customers/" + customer.id + "/deletion-preview"
       : null,
     attempt,
   );
   const action = useAction();
+  function dismiss() {
+    if (action.busy) return;
+    close();
+    if (conflict) refreshCustomer();
+  }
+  async function saveCustomer(path: string, version: string, body?: object) {
+    try {
+      await api(path + "?version=" + version, remove ? "DELETE" : "PUT", body);
+      done(remove);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) setConflict(true);
+      throw error;
+    }
+  }
   const name = isCustomer ? "고객" : labels[kind];
   const title = name + " " + (remove ? "삭제" : existing ? "수정" : "추가");
   return (
-    <Modal
-      title={title}
-      close={() => {
-        if (!action.busy) close();
-      }}
-    >
+    <Modal title={title} close={dismiss}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (remove && isCustomer && !preview.data) return;
+          if (conflict) return;
           const fields = new FormData(e.currentTarget);
           const str = (k: string) => String(fields.get(k) ?? "").trim();
           void action.run(async () => {
@@ -130,9 +144,12 @@ export default function Editor({ edit, close, done }: Props) {
                 kind +
                 (item ? "/" + item.id : "");
             if (remove) {
-              const version = isCustomer && preview.data?.mergeVersion;
-              await api(version ? path + "?mergeVersion=" + version : path, "DELETE");
-              done(isCustomer);
+              if (isCustomer) {
+                if (preview.data) await saveCustomer(path, preview.data.version);
+                return;
+              }
+              await api(path, "DELETE");
+              done();
               return;
             }
             let body: object;
@@ -163,16 +180,17 @@ export default function Editor({ edit, close, done }: Props) {
                 ends_at: preserveTime(end, item?.ends_at),
               };
             }
+            if (isCustomer && customer) return saveCustomer(path, customer.version, body);
             await api(path, existing ? "PUT" : "POST", body);
             done();
           });
         }}
       >
         {remove ? (
-          <>
+          !conflict && <>
             <p>
               <strong>
-                {customer && isCustomer ? customer.name : item?.title || name}
+                {customer && isCustomer ? preview.data?.name ?? customer.name : item?.title || name}
               </strong>{" "}
               삭제할까요? 삭제하면 되돌릴 수 없습니다.
             </p>
@@ -284,19 +302,21 @@ export default function Editor({ edit, close, done }: Props) {
         )}
         {action.error && <p role="alert">{action.error}</p>}
         <div className="actions">
-          <button type="button" disabled={action.busy} onClick={close}>
-            취소
+          <button type="button" disabled={action.busy} onClick={dismiss}>
+            {conflict ? "최신 정보 보기" : "취소"}
           </button>
-          <button
-            className={"primary " + (remove ? "danger" : "")}
-            disabled={
-              action.busy ||
-              (!selected && !isCustomer) ||
-              Boolean(remove && isCustomer && !preview.data)
-            }
-          >
-            {action.busy ? "처리 중…" : remove ? "삭제" : "저장"}
-          </button>
+          {!conflict && (
+            <button
+              className={"primary " + (remove ? "danger" : "")}
+              disabled={
+                action.busy ||
+                (!selected && !isCustomer) ||
+                Boolean(remove && isCustomer && !preview.data)
+              }
+            >
+              {action.busy ? "처리 중…" : remove ? "삭제" : "저장"}
+            </button>
+          )}
         </div>
       </form>
     </Modal>
