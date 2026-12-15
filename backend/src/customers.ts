@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 
-export const mergeGuard = z.object({mergeVersion:z.uuid().optional()});
+// Missing versions from older clients cannot match a non-null database version.
+export const versionGuard = z.object({ version: z.uuid().optional() });
 export const customerParams = z.object({ customerId: z.uuid() });
 export const page = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -97,14 +98,15 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.get(path, async req => {
     const { customerId } = customerParams.parse(req.params);
     return found((await pool.query(
-      'SELECT id, name, phone, email FROM customers WHERE account_id = $1 AND id = $2',
+      'SELECT id, name, phone, email, profile_version AS version FROM customers WHERE account_id = $1 AND id = $2',
       [req.accountId, customerId]
     )).rows);
   });
-  app.put(path, async req => {
+  app.put(path, async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
     const { name, phone, email } = customer.parse(req.body);
-    return found((await pool.query(`
+    const { version } = versionGuard.parse(req.query);
+    const result = await pool.query(`
       UPDATE customers SET name = $3, phone = $4, email = $5,
         (marketing_consent, marketing_consent_method, marketing_consent_confirmed_at) = (
           SELECT CASE WHEN same_phone THEN marketing_consent ELSE 'unknown' END,
@@ -112,13 +114,17 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
                  CASE WHEN same_phone THEN marketing_consent_confirmed_at END
           FROM (SELECT ${matchesStoredPhone('$4')} AS same_phone) AS comparison
         )
-      WHERE account_id = $1 AND id = $2
-      RETURNING id, name, phone, email`, [req.accountId, customerId, name, phone, email])).rows);
+      WHERE account_id = $1 AND id = $2 AND profile_version = $6::uuid
+      RETURNING id, name, phone, email, profile_version AS version`,
+      [req.accountId, customerId, name, phone, email, version]);
+    if (result.rowCount) return result.rows[0];
+    found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2', [req.accountId,customerId])).rows);
+    return reply.code(409).send({error:'고객 정보가 변경됐어요. 최신 정보를 확인한 뒤 다시 수정해 주세요.'});
   });
   app.get(path + '/deletion-preview', async req => {
     const { customerId } = customerParams.parse(req.params);
     return found((await pool.query(`
-      SELECT c.merge_version AS "mergeVersion",
+      SELECT c.name, c.deletion_version AS version,
              (SELECT count(*)::int FROM notes WHERE account_id=c.account_id AND customer_id=c.id) AS notes,
              (SELECT count(*)::int FROM tasks WHERE account_id=c.account_id AND customer_id=c.id) AS tasks,
              (SELECT count(*)::int FROM events WHERE account_id=c.account_id AND customer_id=c.id) AS events
@@ -126,13 +132,13 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
   });
   app.delete(path, async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
-    const { mergeVersion } = mergeGuard.parse(req.query);
+    const { version } = versionGuard.parse(req.query);
     const result = await pool.query(`
-      DELETE FROM customers WHERE account_id=$1 AND id=$2 AND merge_version IS NOT DISTINCT FROM $3::uuid`,
-      [req.accountId, customerId, mergeVersion]);
+      DELETE FROM customers WHERE account_id=$1 AND id=$2 AND deletion_version = $3::uuid`,
+      [req.accountId, customerId, version]);
     if (!result.rowCount) {
       found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2',[req.accountId,customerId])).rows);
-      return reply.code(409).send({error:'다른 화면에서 고객 기록을 합쳤어요. 삭제 창을 다시 열고 내용을 확인해 주세요.'});
+      return reply.code(409).send({error:'고객 기록이 바뀌어 삭제하지 않았어요. 최신 기록을 확인해 주세요.'});
     }
     return reply.code(204).send();
   });

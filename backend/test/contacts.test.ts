@@ -26,13 +26,19 @@ async function setup(t: TestContext) {
     const credentials = { email,password:'sample-pass' };
     const {id} = await existingAccount(db,credentials);
     const token = (await app.inject({method:'POST',url:'/auth/login',payload:credentials})).json().token;
+    const send = (method: HTTPMethods,path: string,payload?:object) =>
+      app.inject({method,url:'/api/'+path,payload,headers:{authorization:'Bearer '+token}});
     async function call(method: HTTPMethods,path: string,payload?:object,status=200) {
-      const r = await app.inject({method,url:'/api/'+path,payload,headers:{authorization:'Bearer '+token}});
+      const r = await send(method,path,payload);
       assert.equal(r.statusCode,status,method+' '+path+' '+r.statusCode);
       return r.body ? r.json() : null;
     }
     const add = (name:string,phone:string) => call('POST','customers',{name,phone},201);
-    return {id,call,add};
+    const consentPath = async (id:string) => {
+      const path = 'customers/'+id;
+      return path+'/consent?version='+(await call('GET',path+'/messaging')).version;
+    };
+    return {id,call,add,send,consentPath};
   }
   return {db,sent,a:await user('book@example.invalid'),b:await user('other@example.invalid')};
 }
@@ -88,6 +94,7 @@ test('중복 병합은 같은 계정의 같은 번호 두 건만 합치며 수�
   const second = await a.add('가상 중복','+82 10 0000 0001');
   const other = await a.add('동명이인','01000000002');
   const foreign = await b.add('다른 계정','01000000001');
+  const foreignBefore = await b.call('GET','customers/'+foreign.id);
   const candidates = () => a.call('GET','customers/duplicates');
   assert.deepEqual(await b.call('GET','customers/duplicates'),[]);
   const pair = async () => {
@@ -97,8 +104,8 @@ test('중복 병합은 같은 계정의 같은 번호 두 건만 합치며 수�
     return {keep:pick(first.id),remove:pick(second.id)};
   };
   const old = await pair();
-  await a.call('PUT','customers/'+first.id+'/consent',{status:'consented',method:'가상 확인'});
-  await a.call('PUT','customers/'+second.id+'/consent',{status:'opted_out',method:'가상 거부'});
+  await a.call('PUT',await a.consentPath(first.id),{status:'consented',method:'가상 확인'});
+  await a.call('PUT',await a.consentPath(second.id),{status:'opted_out',method:'가상 거부'});
   await a.call('POST','customers/merge',old,409);
   const updated = await pair();
   await a.call('POST','customers/merge',{...updated,remove:{...old.remove,id:foreign.id}},404);
@@ -127,7 +134,7 @@ test('중복 병합은 같은 계정의 같은 번호 두 건만 합치며 수�
   assert.equal(consent.status,'opted_out');
   assert.equal(consent.method,'가상 거부');
   await a.call('GET','customers/'+second.id,undefined,404);
-  assert.deepEqual(await b.call('GET','customers/'+foreign.id),foreign);
+  assert.deepEqual(await b.call('GET','customers/'+foreign.id),foreignBefore);
 });
 
 test('그룹 연습과 직접 발송은 계약·동의를 확인하고 그룹 밖의 같은 번호 수신 거부도 적용한다', async t => {
@@ -139,7 +146,7 @@ test('그룹 연습과 직접 발송은 계약·동의를 확인하고 그룹 �
     const c = await a.add('가상 '+i,'0100000000'+i);
     ids.push(c.id);
     if (i!==3) await a.call('POST','customers/'+c.id+'/contracts',{product:'가상'},201);
-    if (i!==2) await a.call('PUT','customers/'+c.id+'/consent',{status:'consented',method:'확인'});
+    if (i!==2) await a.call('PUT',await a.consentPath(c.id),{status:'consented',method:'확인'});
   }
   await a.call('PUT','labels/'+group.id+'/members',{ids:ids.slice(0,3),add:true},204);
   const audience = {purpose:'promotion',groupId:group.id};
@@ -150,7 +157,7 @@ test('그룹 연습과 직접 발송은 계약·동의를 확인하고 그룹 �
   assert.equal(practice.count,1);
   assert.deepEqual(practice.customers.map((c:{reason:string})=>c.reason),[null,'광고 수신 동의 미확인','유지 중인 계약 없음']);
   const blocked = await a.add('다른 고객','01000000001');
-  await a.call('PUT','customers/'+blocked.id+'/consent',{status:'opted_out',method:'거부'});
+  await a.call('PUT',await a.consentPath(blocked.id),{status:'opted_out',method:'거부'});
   assert.deepEqual(await preview(audience),{count:0});
   await db.query("INSERT INTO messaging_senders(account_id,number) VALUES ($1,'01000000009')",[a.id]);
   const message = {purpose:'notice',groupId:group.id,body:'가상 안내',requestId:randomUUID()};
@@ -195,8 +202,8 @@ for (const operation of ['consent','delete']) {
     const second = await a.add('가상 중복','01000000001');
     const path = 'customers/'+first.id;
     const accepted = {status:'consented',method:'가상 확인',expectedPhone:first.phone};
-    await a.call('PUT',path+'/consent',accepted);
-    await a.call('PUT','customers/'+second.id+'/consent',{status:'opted_out',method:'가상 거부'});
+    await a.call('PUT',await a.consentPath(first.id),accepted);
+    await a.call('PUT',await a.consentPath(second.id),{status:'opted_out',method:'가상 거부'});
     await a.call('POST','customers/'+second.id+'/contracts',{product:'가상 계약'},201);
     const [{customers}] = await a.call('GET','customers/duplicates');
     const pick = (id:string) => ({id,revision:customers.find((c:{id:string})=>c.id===id).revision});
@@ -204,20 +211,116 @@ for (const operation of ['consent','delete']) {
     const before = await a.call('GET',path+preview);
     await a.call('POST','customers/merge',{keep:pick(first.id),remove:pick(second.id)},204);
 
-    const change = (user:typeof a,version:string|null,status:number) => {
-      const query = version ? '?mergeVersion='+version : '';
+    const change = (user:typeof a,version:string,status:number) => {
+      const query = '?version='+version;
       return operation === 'delete'
         ? user.call('DELETE',path+query,undefined,status)
         : user.call('PUT',path+'/consent'+query,accepted,status);
     };
-    await change(a,before.mergeVersion,409);
+    await change(a,before.version,409);
     const saved = await a.call('GET',path+'/messaging');
     assert.equal(saved.consent.status,'opted_out');
     assert.equal(saved.contracts.length,1);
     const fresh = await a.call('GET',path+preview);
-    assert.ok(fresh.mergeVersion);
-    await change(b,fresh.mergeVersion,404);
+    assert.ok(fresh.version);
+    await change(b,fresh.version,404);
     await change(a,randomUUID(),409);
-    await change(a,fresh.mergeVersion,operation === 'delete' ? 204 : 200);
+    await change(a,fresh.version,operation === 'delete' ? 204 : 200);
   });
 }
+
+test('이전 화면에서 동의를 저장해도 수신 거부가 유지되고 사은품 대상에서 빠진다', async t => {
+  const {a,b} = await setup(t);
+  const customer = await a.add('가상 고객','01000001001');
+  const path = 'customers/'+customer.id;
+  await a.call('POST',path+'/contracts',{product:'가상 계약'},201);
+  const read = () => a.call('GET',path+'/messaging');
+  const save = (version:string) => path+'/consent?version='+version;
+  const consent = {status:'consented',method:'가상 확인',expectedPhone:customer.phone};
+  await a.call('PUT',save((await read()).version),consent);
+  const old = await read();
+  await a.call('PUT',save(old.version),{...consent,status:'opted_out',method:'철회'});
+  await a.call('PUT',save(old.version),consent,409);
+  await a.call('PUT',path+'/consent',consent,409);
+  const fresh = await read();
+  assert.equal(fresh.consent.status,'opted_out');
+  assert.equal(fresh.consent.method,'철회');
+  const practice = await a.call('POST','messaging/practice',{source:'book',purpose:'promotion'});
+  assert.equal(practice.count,0);
+  await b.call('PUT',save(fresh.version),consent,404);
+  await a.call('PUT',save(fresh.version),{...consent,method:'재동의'});
+  assert.equal((await read()).consent.method,'재동의');
+});
+
+test('삭제 확인 후 추가되거나 수정된 메모는 다시 확인하기 전까지 지워지지 않는다', async t => {
+  const {a,b} = await setup(t);
+  const path = 'customers/'+(await a.add('가상 고객','01000001002')).id;
+  const preview = () => a.call('GET',path+'/deletion-preview');
+  const before = await preview();
+  const payload = {body:'가상 상담',consulted_at:'2026-12-01T09:00:00+09:00'};
+  const note = await a.call('POST',path+'/notes',payload,201);
+  await a.call('DELETE',path+'?version='+before.version,undefined,409);
+  await a.call('DELETE',path,undefined,409);
+  const after = await preview();
+  assert.equal(after.notes,1);
+  await a.call('PUT',path+'/notes/'+note.id,{...payload,body:'수정된 가상 상담'});
+  await a.call('DELETE',path+'?version='+after.version,undefined,409);
+  assert.equal((await a.call('GET',path+'/notes'))[0].body,'수정된 가상 상담');
+  const confirmed = path+'?version='+(await preview()).version;
+  await b.call('DELETE',confirmed,undefined,404);
+  await a.call('DELETE',confirmed,undefined,204);
+});
+
+test('고객 이름을 수정한 이전 화면으로 새 이메일을 덮어쓸 수 없다', async t => {
+  const {a,b} = await setup(t);
+  const c = await a.add('가상 고객','01000001003');
+  const path = 'customers/'+c.id;
+  const old = await a.call('GET',path);
+  const url = path+'?version='+old.version;
+  const updated = {name:c.name,phone:c.phone,email:'updated@example.invalid'};
+  await a.call('PUT',url,updated);
+  const stale = {name:'가상 변경',phone:c.phone,email:null};
+  await a.call('PUT',url,stale,409);
+  await a.call('PUT',path,stale,409);
+  const fresh = await a.call('GET',path);
+  assert.equal(fresh.email,updated.email);
+  assert.equal(fresh.name,c.name);
+  const retry = path+'?version='+fresh.version;
+  await b.call('PUT',retry,stale,404);
+  await a.call('PUT',retry,{...updated,name:stale.name});
+  assert.equal((await a.call('GET',path)).name,stale.name);
+});
+
+test('할 일·일정·계약 변경은 삭제만 막고 연락처와 동의는 서로 독립적으로 저장한다', async t => {
+  const {a} = await setup(t);
+  const c = await a.add('가상 고객','01000001004');
+  const path = 'customers/'+c.id;
+  const detail = await a.call('GET',path);
+  const settings = await a.call('GET',path+'/messaging');
+  for (const [collection,body] of [
+    ['tasks',{title:'가상 할 일'}],
+    ['events',{title:'가상 일정',starts_at:'2026-12-15T09:00:00Z',ends_at:'2026-12-15T10:00:00Z'}],
+    ['contracts',{product:'가상 계약'}]
+  ] as const) {
+    const preview = await a.call('GET',path+'/deletion-preview');
+    await a.call('POST',path+'/'+collection,body,201);
+    await a.call('DELETE',path+'?version='+preview.version,undefined,409);
+  }
+  const preview = await a.call('GET',path+'/deletion-preview');
+  await a.call('PUT',path+'/consent?version='+settings.version,{status:'opted_out',method:'거부'});
+  await a.call('DELETE',path+'?version='+preview.version,undefined,409);
+  await a.call('PUT',path+'?version='+detail.version,{name:'가상 변경',phone:c.phone});
+  assert.equal((await a.call('GET',path+'/messaging')).consent.status,'opted_out');
+});
+
+test('같은 버전의 정보 수정 두 건이 동시에 도착하면 하나만 저장한다', async t => {
+  const {a} = await setup(t);
+  const c = await a.add('가상 고객','01000001005');
+  const path = 'customers/'+c.id;
+  const {version} = await a.call('GET',path);
+  const results = await Promise.all(['가상 A','가상 B'].map(name =>
+    a.send('PUT',path+'?version='+version,{name,phone:c.phone})));
+  assert.deepEqual(results.map(r=>r.statusCode).sort(),[200,409]);
+  const winner = results.find(r=>r.statusCode===200)!;
+  assert.equal((await a.call('GET',path)).name,winner.json().name);
+});

@@ -72,7 +72,8 @@ test('PostgreSQL API 통합 검증', async t => {
     assert.equal((await request('GET', customers + '?q=' + encodeURIComponent('가상'), 200, owner)).length, 1);
     assert.deepEqual(await request('GET', customers + '?q=010', 200, other), []);
     assert.deepEqual(await request('GET', customers + '?offset=1', 200, owner), []);
-    await request('PUT', path, 200, owner, { ...customer, email: 'fake@example.invalid' });
+    const detail = await request('GET', path, 200, owner);
+    await request('PUT', path + '?version=' + detail.version, 200, owner, { ...customer, email: 'fake@example.invalid' });
     assert.equal((await request('GET', path, 200, owner)).email, 'fake@example.invalid');
     await request('GET', path, 404, other);
     await request('PUT', path, 404, other, customer);
@@ -101,7 +102,8 @@ test('PostgreSQL API 통합 검증', async t => {
     assert.deepEqual(items.map((r: {kind:string}) => r.kind), ['events','tasks']);
     assert.equal(items[1].completed, false);
     assert.equal((await request('GET', timeline + '?offset=2', 200, owner))[0].body, note.body);
-    await request('DELETE', base, 204, owner);
+    const preview = await request('GET', base + '/deletion-preview', 200, owner);
+    await request('DELETE', base + '?version=' + preview.version, 204, owner);
     await request('GET', timeline, 404, owner);
   });
 
@@ -137,8 +139,10 @@ test('PostgreSQL API 통합 검증', async t => {
     assert.deepEqual(await request('GET', '/api/events', 200, other), []);
     assert.equal((await request('GET', '/api/events?from=2026-11-23T00:30:00Z', 200, owner))[0].customer_id, saved.id);
     assert.deepEqual(await request('GET', '/api/events?from=2026-11-24T00:00:00Z', 200, owner), []);
-    assert.deepEqual(await request('GET', path + '/deletion-preview', 200, owner), { mergeVersion: null, notes: 2, tasks: 1, events: 1 });
-    await request('DELETE', path, 204, owner);
+    const { version, name, ...counts } = await request('GET', path + '/deletion-preview', 200, owner);
+    assert.equal(name, customer.name);
+    assert.deepEqual(counts, { notes: 2, tasks: 1, events: 1 });
+    await request('DELETE', path + '?version=' + version, 204, owner);
     for (const table of ['notes', 'tasks', 'events']) {
       assert.equal((await pool.query('SELECT id FROM ' + table)).rowCount, 0);
     }
