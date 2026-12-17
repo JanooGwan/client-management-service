@@ -20,6 +20,18 @@ class MonitorTest(unittest.TestCase):
             self.assertEqual(monitor.inspect_host(low, 1, folder, now + 27 * 3600),
                              ["low_memory", "low_disk", "backup_overdue"])
 
+    def test_offsite_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            url, last = Path(tmp) / "offsite.url", Path(tmp) / "last"
+            now = time.time()
+            # Nothing to report until the operator turns offsite copies on.
+            self.assertEqual(monitor.inspect_offsite(url, last, now), [])
+            url.write_text("synthetic")
+            self.assertEqual(monitor.inspect_offsite(url, last, now), ["offsite_overdue"])
+            last.write_text("synthetic")
+            self.assertEqual(monitor.inspect_offsite(url, last, now), [])
+            self.assertEqual(monitor.inspect_offsite(url, last, now + 27 * 3600), ["offsite_overdue"])
+
     @patch("monitor.time.sleep")
     @patch("monitor.healthy", side_effect=[False, True, False, False])
     def test_public_retry(self, health, sleep):
