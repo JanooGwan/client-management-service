@@ -25,6 +25,7 @@ import {
   paged,
   useRead,
   type Customer,
+  type CustomerDetail,
   type Kind,
   type RecordItem,
 } from "./data";
@@ -371,7 +372,7 @@ function Detail({
   notify,
   ...common
 }: Common & { focus?: {kind:string;id:string}; id: string; notify: (message: string) => void }) {
-  const { data: customer, error } = useRead<Customer>(
+  const { data: customer, error } = useRead<CustomerDetail>(
     "/api/customers/" + encodeURIComponent(id),
     common.version,
   );
@@ -528,6 +529,7 @@ export default function Workspace({ route }: { route: string }) {
         <Editor
           edit={editor}
           close={() => edit(null)}
+          refreshCustomer={refresh}
           done={(removed) => {
             setNotice(editor.remove ? "삭제했습니다." : "저장했습니다.");
             edit(null);

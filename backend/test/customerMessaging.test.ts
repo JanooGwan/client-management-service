@@ -53,61 +53,70 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
   const existing = await request('POST', base, 201, owner, { name: '가상 기존', phone: '+82 10-0000-0000' });
   await Promise.all([migrate(pool), migrate(pool)]);
   const path = base + '/' + existing.id;
+  async function consentUrl(customer: string) {
+    const { version } = await request('GET', customer + '/messaging', 200, owner);
+    return customer + '/consent?version=' + version;
+  }
   const unknown = { status: 'unknown', method: null, confirmed_at: null };
 
   await t.test('기존 고객의 초기값과 동의·철회·미확인 기록', async () => {
-    assert.deepEqual(await request('GET', path + '/messaging', 200, owner), { mergeVersion: null, contracts: [], consent: unknown });
-    const consentPath = path + '/consent';
+    const { version, ...settings } = await request('GET', path + '/messaging', 200, owner);
+    assert.ok(version);
+    assert.deepEqual(settings, { contracts: [], consent: unknown });
+    const consentPath = () => consentUrl(path);
     const consent = { status: 'consented', method: '가상 신청서' };
-    await request('PUT', consentPath, 400, owner, { status: 'consented', method: '   ' });
-    await request('PUT', consentPath, 400, owner, { ...consent, confirmed_at: '2000-01-01' });
-    await request('PUT', consentPath, 400, owner, { status: 'opted_out' });
-    const saved = await request('PUT', consentPath, 200, owner, consent);
+    await request('PUT', await consentPath(), 400, owner, { status: 'consented', method: '   ' });
+    await request('PUT', await consentPath(), 400, owner, { ...consent, confirmed_at: '2000-01-01' });
+    await request('PUT', await consentPath(), 400, owner, { status: 'opted_out' });
+    const saved = await request('PUT', await consentPath(), 200, owner, consent);
     assert.equal(saved.status, consent.status);
     assert.equal(saved.method, consent.method);
     assert.ok(Number.isFinite(Date.parse(saved.confirmed_at)));
-    assert.deepEqual(await request('PUT', consentPath, 200, owner, consent), saved);
+    assert.deepEqual(await request('PUT', await consentPath(), 200, owner, consent), saved);
     assert.deepEqual((await request('GET', path + '/messaging', 200, owner)).consent, saved);
-    const optOut = await request('PUT', consentPath, 200, owner, { status: 'opted_out', method: '가상 철회 확인' });
+    const optOut = await request('PUT', await consentPath(), 200, owner, { status: 'opted_out', method: '가상 철회 확인' });
     assert.equal(optOut.status, 'opted_out');
-    assert.deepEqual(await request('PUT', consentPath, 200, owner, { status: 'unknown' }), unknown);
+    assert.deepEqual(await request('PUT', await consentPath(), 200, owner, { status: 'unknown' }), unknown);
   });
 
   await t.test('번호 변경에 따른 동의 초기화 및 이전 번호에서 열린 화면의 저장 차단', async () => {
     const name = '가상 번호 변경';
     const customer = await request('POST', base, 201, owner, { name });
     const detail = base + '/' + customer.id;
-    const consentPath = detail + '/consent';
+    const consentPath = () => consentUrl(detail);
     const consent = { status: 'consented', method: '가상 확인' };
     const mobile = '010-0000-0091';
     const formatted = '+82 10 0000 0091';
-    const changePhone = (phone: string | null) => request('PUT', detail, 200, owner, { name, phone });
+    const changePhone = async (phone: string | null) => {
+      const { version } = await request('GET', detail, 200, owner);
+      return request('PUT', detail + '?version=' + version, 200, owner, { name, phone });
+    };
     const currentConsent = async () => (await request('GET', detail + '/messaging', 200, owner)).consent;
 
-    await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: null });
+    await request('PUT', await consentPath(), 200, owner, { ...consent, expectedPhone: null });
     await changePhone(mobile);
     assert.deepEqual(await currentConsent(), unknown);
-    await request('PUT', consentPath, 409, owner, { ...consent, expectedPhone: null });
-    const saved = await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: mobile });
+    await request('PUT', await consentPath(), 409, owner, { ...consent, expectedPhone: null });
+    const saved = await request('PUT', await consentPath(), 200, owner, { ...consent, expectedPhone: mobile });
     await changePhone(formatted);
     assert.deepEqual(await currentConsent(), saved);
-    assert.deepEqual(await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: mobile }), saved);
+    assert.deepEqual(await request('PUT', await consentPath(), 200, owner, { ...consent, expectedPhone: mobile }), saved);
 
     const stale = app.inject({
-      method: 'PUT', url: consentPath, headers: { authorization: 'Bearer ' + owner },
+      method: 'PUT', url: await consentPath(), headers: { authorization: 'Bearer ' + owner },
       payload: { ...consent, expectedPhone: formatted }
     });
     const [staleResponse] = await Promise.all([stale, changePhone('010-0000-0092')]);
     assert.ok([200, 409].includes(staleResponse.statusCode));
     assert.deepEqual(await currentConsent(), unknown);
-    await request('PUT', consentPath, 409, owner, { ...consent, expectedPhone: mobile });
-    await request('PUT', consentPath, 404, other, { ...consent, expectedPhone: mobile });
+    await request('PUT', await consentPath(), 409, owner, { ...consent, expectedPhone: mobile });
+    await request('PUT', await consentPath(), 404, other, { ...consent, expectedPhone: mobile });
 
     await changePhone('02-000-0091');
-    await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: '020000091' });
+    await request('PUT', await consentPath(), 200, owner, { ...consent, expectedPhone: '020000091' });
     await changePhone(mobile);
     assert.deepEqual(await currentConsent(), unknown);
-    await request('PUT', consentPath, 200, owner, { ...consent, expectedPhone: mobile });
+    await request('PUT', await consentPath(), 200, owner, { ...consent, expectedPhone: mobile });
     await changePhone(null);
     assert.deepEqual(await currentConsent(), unknown);
   });
@@ -152,6 +161,7 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
   });
 
   await t.test('번호 정규화, 중복 제외, 기존 고객 보존, 계정별 가져오기', async () => {
+    const beforeImport = await request('GET', path, 200, owner);
     const importPath = base + '/import';
     const selected = { contacts: [
       { name: '가상 동명이인', phone: '010-0000-0000' },
@@ -163,7 +173,7 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
     assert.deepEqual(await request('POST', importPath, 200, owner, selected), { added: 1, skipped: 3 });
     assert.deepEqual(await request('POST', importPath, 200, owner, selected), { added: 0, skipped: 4 });
     assert.deepEqual(await request('POST', importPath, 200, other, selected), { added: 2, skipped: 2 });
-    assert.deepEqual(await request('GET', path, 200, owner), existing);
+    assert.deepEqual(await request('GET', path, 200, owner), beforeImport);
     const imported = await request('GET', base + '?q=01000000001', 200, owner);
     assert.equal(imported.length, 1);
     assert.equal(imported[0].name, '가상 선택');
@@ -225,6 +235,7 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
     assert.equal((await compare([row])).results[0].action, 'blocked');
   });
 
-  await request('DELETE', path, 204, owner);
+  const preview = await request('GET', path + '/deletion-preview', 200, owner);
+  await request('DELETE', path + '?version=' + preview.version, 204, owner);
   assert.equal((await pool.query('SELECT id FROM customer_contracts WHERE customer_id=$1', [existing.id])).rowCount, 0);
 });

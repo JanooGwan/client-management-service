@@ -15,9 +15,9 @@ type Consent = {
   confirmed_at: string | null;
 };
 type Contract = { id: string; product: string; expiresOn: string | null; status: "active" | "cancelled" };
-type CustomerSettings = { mergeVersion: string | null; consent: Consent; contracts: Contract[] };
+type CustomerSettings = { version: string; consent: Consent; contracts: Contract[] };
 type Editor =
-  | { kind: "consent"; phone: string | null; mergeVersion: string | null }
+  | { kind: "consent"; phone: string | null; version: string }
   | { kind: "product" }
   | { kind: "expiry"; contract: Contract }
   | { kind: "status"; contract: Contract };
@@ -71,8 +71,7 @@ function SettingsEditor({
               await api(base + "/contracts/" + editor.contract.id, "PATCH", { expiresOn: expiry || null });
             } else if (editor.kind === "consent") {
               try {
-                const query = editor.mergeVersion ? "?mergeVersion=" + editor.mergeVersion : "";
-                await api(base + "/consent" + query, "PUT", {
+                await api(base + "/consent?version=" + editor.version, "PUT", {
                   status,
                   method: status === "unknown" ? null : method.trim(),
                   expectedPhone: editor.phone,
@@ -252,7 +251,7 @@ export default function CustomerMessaging({
           <button
             onClick={() => {
               notify("");
-              setEditor({ kind: "consent", phone: customer.phone, mergeVersion: data.mergeVersion });
+              setEditor({ kind: "consent", phone: customer.phone, version: data.version });
             }}
           >
             <Pencil size={15} />

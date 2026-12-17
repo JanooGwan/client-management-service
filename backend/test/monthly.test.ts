@@ -218,7 +218,8 @@ test('월간 문구 승인, 수동 발송과 자동 예약', async t => {
       const person = await request('POST', '/api/customers', 201, owner.token, { name, phone: numbers[index] });
       const path = '/api/customers/' + person.id;
       const contract = await request('POST', path + '/contracts', 201, owner.token, { product: '가상 보험' });
-      await request('PUT', path + '/consent', 200, owner.token, { status: 'consented', method: '가상 확인' });
+      const settings = await request('GET', path + '/messaging', 200, owner.token);
+      await request('PUT', path + '/consent?version=' + settings.version, 200, owner.token, { status: 'consented', method: '가상 확인' });
       contacts.push({ id: person.id, contract: path + '/contracts/' + contract.id });
     }
     const item = await create({ purpose: 'promotion', product: undefined, mode: 'reminder' });
@@ -257,7 +258,10 @@ test('월간 문구 승인, 수동 발송과 자동 예약', async t => {
       const { id } = await request('POST', '/api/customers', 201, token, { name, phone });
       const path = '/api/customers/' + id;
       const contract = await request('POST', path + '/contracts', 201, token, { product: '가상 보험' });
-      if (consent) await request('PUT', path + '/consent', 200, token, { status: 'consented', method: '가상 확인' });
+      if (consent) {
+        const settings = await request('GET', path + '/messaging', 200, token);
+        await request('PUT', path + '/consent?version=' + settings.version, 200, token, { status: 'consented', method: '가상 확인' });
+      }
       return { id, contract: path + '/contracts/' + contract.id };
     }
     const b = await add('B', '01000000012', true);

@@ -6,6 +6,7 @@ export interface Customer {
   phone: string | null;
   email: string | null;
 }
+export type CustomerDetail = Customer & { version: string };
 export interface RecordItem {
   id: string;
   customer_id: string;
