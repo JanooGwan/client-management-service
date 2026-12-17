@@ -46,6 +46,13 @@ jobs:
           TEST_DATABASE_URL: postgresql://crm_test:ci_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_test
       - name: Test Rust and web, build Ubuntu runtime
         run: docker build -t meetly:ci .
+      - name: Test deployment, backup and restore scripts
+        env:
+          MEETLY_TEST_IMAGE: meetly:ci
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy age
+          python3 -m unittest discover -s deploy/azure -v
+          bash deploy/azure/test-backup.sh
       - name: Test the built web app in Chrome
         env:
           TEST_DATABASE_URL: postgresql://crm_test:ci_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_test
