@@ -1,6 +1,6 @@
 # 기술 구성과 운영 제안
 
-대한민국 사용자를 대상으로 동시 접속 약 10명을 예상한다. 첫 공개 데모는 Render에 배포하고 PostgreSQL에 저장한다. 아래 구성은 반응형 웹에서 첫 사용 흐름을 검증하기 위한 제안이다. 첫 백엔드는 Fastify, PostgreSQL, 이메일·비밀번호 인증과 서버 세션으로 구현했다. 인스턴스 사양과 운영 DB 배치는 미정이다. 구현된 API와 실행 절차는 [백엔드 안내](../backend/README.md)에 있다.
+대한민국 사용자를 대상으로 동시 접속 약 10명을 예상한다. 운영은 Azure VM의 Docker Compose에서 앱과 PostgreSQL을 함께 실행한다. Render는 예전 가상 데이터 데모다. 아래 구성은 반응형 웹에서 첫 사용 흐름을 검증하기 위한 제안이다. 첫 백엔드는 Fastify, PostgreSQL, 이메일·비밀번호 인증과 서버 세션으로 구현했다. 인스턴스 사양과 운영 DB 배치는 미정이다. 구현된 API와 실행 절차는 [백엔드 안내](../backend/README.md)에 있다.
 
 ## 기술 선택
 
@@ -10,7 +10,7 @@
 | 서버 | Node.js + TypeScript. 고객 소유권 확인과 입력 검증을 서버에서 공통 처리한다. 별도 모바일 클라이언트가 붙을 가능성을 고려해 작은 REST API를 제안한다. 인증은 검증된 라이브러리 또는 관리형 인증을 비교한다. | 웹만 빠르게 검증한다면 풀스택 프레임워크 내부에서 같은 책임을 처리한다. 모바일이 필요해지면 공유할 API 경계를 명시한다. |
 | 데이터베이스 | PostgreSQL. 고객·기록·일정 간 관계와 계정 소유권을 제약으로 표현하고, 삭제처럼 함께 일어나야 할 변경을 트랜잭션으로 처리할 수 있다. | 로컬 UI 실험에는 가짜 데이터면 충분하다. 파일럿 DB는 자체 관리와 관리형 PostgreSQL을 운영 부담에 따라 비교한다. |
 | 모바일 | 네이티브 요구를 확인한 뒤 React Native + Expo + TypeScript를 검토한다. 데이터 타입과 요청 규칙을 웹과 공유할 수 있다. 주소록 등 기기 기능은 필요한 권한과 실제 Android/iOS 기기로 검증한다. [Expo Contacts](https://docs.expo.dev/versions/latest/sdk/contacts/) | 반응형 웹으로 주요 흐름이 해결되면 웹을 계속 사용한다. 필수 네이티브 기능이 Expo 기본 모듈에서 지원되지 않으면 Expo 개발 빌드에서 네이티브 모듈을 붙일 수 있는지 확인한 후 별도 네이티브 앱과 비교한다. |
-| 배포 | 가상 데이터 데모는 Render 웹 서비스 한 개에서 React 빌드 결과와 Fastify API를 함께 제공한다. 같은 리전의 Render Postgres에 내부 주소로 접속하고 외부 DB 접속은 닫는다. 배포 설정과 접속 절차는 [README](../README.md)에 있다. | Lightsail 앱 VM에 관리형 PostgreSQL을 붙이면 DB 운영 부담을 줄일 수 있다. 지역, 총비용, 네트워크와 복구 절차를 확인해 선택한다. 예상 이관량이 많은 계정을 포함한 가상 데이터로 동시 사용 시 검색과 기록 저장을 확인한 뒤 사양을 정한다. [Lightsail 관리형 DB](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-databases.html) |
+| 배포 | Azure VM의 앱 컨테이너 하나에서 React 빌드 결과와 Fastify API를 함께 제공한다. 배포 설정과 복구 절차는 [Azure 안내](../deploy/azure/README.md)에 있다. | Lightsail 앱 VM에 관리형 PostgreSQL을 붙이면 DB 운영 부담을 줄일 수 있다. 지역, 총비용, 네트워크와 복구 절차를 확인해 선택한다. 예상 이관량이 많은 계정을 포함한 가상 데이터로 동시 사용 시 검색과 기록 저장을 확인한 뒤 사양을 정한다. [Lightsail 관리형 DB](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-databases.html) |
 
 첫 구현에는 Git 저장소 하나와 웹·서버·DB 한 세트면 충분하다. 모바일 폴더와 공용 패키지는 실제로 두 클라이언트가 공유할 코드가 생길 때 추가한다.
 

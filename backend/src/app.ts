@@ -24,6 +24,10 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
   if (proxy && !isIP(proxy)) throw new Error('MEETLY_PROXY_IP에는 프록시 IP 하나만 지정하세요.');
   const app = Fastify({ logger: false, bodyLimit: 65536, trustProxy: proxy || false,
     genReqId: () => randomBytes(4).toString('hex') });
+  // Runs before waiting for open requests, so a long send stops after its current recipient.
+  let closing = false;
+  const stopped = () => closing;
+  app.addHook('preClose', async () => { closing = true; });
   await app.register(rateLimit, { global: false });
   app.decorateRequest('sessionHash', '');
   app.decorateRequest('ownerId', '');
@@ -68,8 +72,8 @@ export async function buildApp(pool: pg.Pool, transport?: SmsTransport | null, m
     customerMessagingRoutes(api, pool);
     reconcileRoutes(api, pool);
     templateRoutes(api, pool);
-    dispatchRoutes(api, pool, transport);
-    monthlyRoutes(api, pool, transport, monthlyClock);
+    dispatchRoutes(api, pool, transport, stopped);
+    monthlyRoutes(api, pool, transport, monthlyClock, stopped);
   }, { prefix: '/api' });
   return app;
 }

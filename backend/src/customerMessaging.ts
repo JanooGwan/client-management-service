@@ -80,6 +80,8 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
     const { customerId } = customerParams.parse(req.params);
     return found((await pool.query(`
       SELECT c.consent_version AS version,
+             EXISTS (SELECT FROM blocked_numbers b
+               WHERE b.account_id=c.account_id AND b.number=normalize_kr_mobile(c.phone)) AS blocked,
              json_build_object('status', c.marketing_consent, 'method', c.marketing_consent_method,
                'confirmed_at', c.marketing_consent_confirmed_at) AS consent,
              COALESCE((
@@ -98,7 +100,10 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
       UPDATE customers SET marketing_consent=$3, marketing_consent_method=$4,
              marketing_consent_confirmed_at=CASE
                WHEN $3='unknown' THEN NULL
-               WHEN marketing_consent=$3 AND marketing_consent_method=$4 THEN marketing_consent_confirmed_at
+               -- Recording consent again on a refused number is a new confirmation.
+               WHEN marketing_consent=$3 AND marketing_consent_method=$4 AND NOT ($3='consented' AND EXISTS (
+                 SELECT FROM blocked_numbers b WHERE b.account_id=$1 AND b.number=normalize_kr_mobile(customers.phone)
+               )) THEN marketing_consent_confirmed_at
                ELSE now()
              END
       WHERE account_id=$1 AND id=$2 AND ($5::boolean OR ${matchesStoredPhone('$6')})

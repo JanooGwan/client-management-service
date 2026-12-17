@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { newId } from './customers.ts';
 import { logError } from './log.ts';
-import { campaignAudience, campaignBody, DispatchError, type DispatchResult, getCampaign, monthlyPreview, sendCampaign, type SmsTransport } from './dispatch.ts';
+import { campaignAudience, campaignBody, DispatchError, type DispatchResult, getCampaign, monthlyPreview, resumeCampaigns, sendCampaign, type SmsTransport, type Stopped } from './dispatch.ts';
 
 const scheduleInput = campaignAudience.extend({
   name: z.string().trim().min(1).max(80),
@@ -113,7 +113,7 @@ function campaignOutcome(batch: DispatchResult) {
 
 type Claim = Row & { request_id: string; body: string };
 async function dispatchOccurrence(pool: pg.Pool, accountId: string, id: string, month: string,
-  automatic: boolean, now: () => Date, transport?: SmsTransport | null, expectedBody?: string) {
+  automatic: boolean, now: () => Date, transport?: SmsTransport | null, expectedBody?: string, stopped?: Stopped) {
   const claim = await locked(pool, accountId, id, month, async (client, row): Promise<Claim | null> => {
     const at = now();
     if (month !== kstMonth(at)) throw new MonthlyError('이번 달 예약만 발송할 수 있습니다.', 409);
@@ -130,7 +130,9 @@ async function dispatchOccurrence(pool: pg.Pool, accountId: string, id: string, 
   try {
     const batch = await sendCampaign(pool, accountId,
       { requestId: claim.request_id, purpose: claim.purpose, product: claim.product ?? undefined, body: claim.body },
-      'monthly', transport, now, id);
+      'monthly', transport, now, id, stopped);
+    // Another server continues the rest, and the worker then records the outcome.
+    if (batch.pending) return;
     const outcome = campaignOutcome(batch);
     await pool.query(`UPDATE monthly_occurrences SET status=$4,batch_id=$5,hold_reason=$6
       WHERE account_id=$1 AND schedule_id=$2 AND month=$3`, [accountId, id, month, outcome.status, batch.id, outcome.reason]);
@@ -162,7 +164,7 @@ export async function visibleSchedules(pool: pg.Pool, accountId: string, at: Dat
   return [...current, ...archived];
 }
 
-export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: SmsTransport | null, now = clock) {
+export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: SmsTransport | null, now = clock, stopped?: Stopped) {
   const base = '/monthly-schedules';
   async function read(accountId: string, id: string, month: string) {
     const { rows } = await pool.query<Row>(selection + ' AND s.id=$3', [month, accountId, id]);
@@ -229,8 +231,9 @@ export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: S
       if (month !== kstMonth(at)) throw new MonthlyError('이번 달 문구만 승인할 수 있습니다.', 409);
       if (row.status === 'processing' || row.batch_id) throw new MonthlyError('이미 발송 처리한 문구입니다.', 409);
       await client.query(`INSERT INTO monthly_occurrences (account_id,schedule_id,month,body,approved_at) VALUES ($1,$2,$3,$4,$5)
-        ON CONFLICT (account_id,schedule_id,month) DO UPDATE SET body=excluded.body,approved_at=excluded.approved_at,status='approved',hold_reason=NULL
-        WHERE monthly_occurrences.body IS DISTINCT FROM excluded.body`,
+        ON CONFLICT (account_id,schedule_id,month) DO UPDATE SET body=excluded.body,status='approved',hold_reason=NULL,
+          approved_at=CASE WHEN monthly_occurrences.body=excluded.body THEN monthly_occurrences.approved_at ELSE excluded.approved_at END
+        WHERE monthly_occurrences.body IS DISTINCT FROM excluded.body OR monthly_occurrences.status='held'`,
       [req.accountId, id, month, body, at]);
     });
     return read(req.accountId, id, month);
@@ -238,13 +241,13 @@ export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: S
   app.post(base + '/:id/:month/send', async req => {
     const { id, month } = monthParams.parse(req.params);
     const { expectedBody } = confirmation.parse(req.body ?? {});
-    await dispatchOccurrence(pool, req.accountId, id, month, false, now, transport, expectedBody);
+    await dispatchOccurrence(pool, req.accountId, id, month, false, now, transport, expectedBody, stopped);
     return read(req.accountId, id, month);
   });
 }
 
 // Missed or unapproved occurrences stay visible in the advisor's inbox. Never backfill previous months.
-export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport | null, now = clock) {
+export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport | null, now = clock, stopped: Stopped = () => false) {
   const at = now();
   const month = kstMonth(at);
   // Use the database clock for irreversible expiry, never a simulated schedule clock.
@@ -252,16 +255,18 @@ export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport |
   const staleBefore = new Date(at.getTime() - claimTimeout);
   const stale = await pool.query(`SELECT o.account_id,o.schedule_id,o.month,o.request_id,o.approved_at,s.day,to_char(s.send_time,'HH24:MI') AS time,s.mode
     FROM monthly_occurrences o JOIN monthly_schedules s ON (s.account_id,s.id)=(o.account_id,o.schedule_id)
-    WHERE o.status='processing' AND o.attempted_at <= $1`, [staleBefore]);
+    WHERE o.status='processing' AND (o.attempted_at <= $1 OR EXISTS (SELECT FROM message_campaigns c
+      WHERE c.account_id=o.account_id AND c.request_id=o.request_id AND c.job IS NULL))`, [staleBefore]);
   for (const item of stale.rows) {
     const batch = await getCampaign(pool, item.account_id, item.request_id);
+    if (batch?.pending) continue;
     const dueAt = monthlyDueAt(item.month, item.day, item.time);
     const canResume = item.mode === 'automatic' && item.month === month && item.approved_at <= dueAt &&
       at.getTime() < dueAt.getTime() + recoveryWindow;
     const outcome = batch ? campaignOutcome(batch) : canResume ? { status: 'approved', reason: null }
       : { status: 'held', reason: '발송이 중단됐고 요청 기록이 없어 보류했습니다. 내역을 확인한 뒤 직접 보내세요.' };
     await pool.query(`UPDATE monthly_occurrences SET status=$4,batch_id=$5,hold_reason=$7
-      WHERE account_id=$1 AND schedule_id=$2 AND month=$3 AND status='processing' AND attempted_at <= $6`,
+      WHERE account_id=$1 AND schedule_id=$2 AND month=$3 AND status='processing' AND ($5::uuid IS NOT NULL OR attempted_at <= $6)`,
     [item.account_id, item.schedule_id, item.month, outcome.status, batch?.id ?? null, staleBefore, outcome.reason]);
   }
   const due = await pool.query(`SELECT s.account_id,s.id,s.day,to_char(s.send_time,'HH24:MI') AS time
@@ -269,9 +274,10 @@ export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport |
     WHERE s.enabled AND s.mode='automatic' AND o.month=$1 AND o.status='approved'`, [month]);
   for (const row of due.rows) {
     const elapsed = now().getTime() - monthlyDueAt(month, row.day, row.time).getTime();
+    if (stopped()) return;
     if (elapsed < 0 || elapsed >= recoveryWindow) continue;
     try {
-      await dispatchOccurrence(pool, row.account_id, row.id, month, true, now, transport);
+      await dispatchOccurrence(pool, row.account_id, row.id, month, true, now, transport, undefined, stopped);
     } catch (error) {
       if (![404, 409].includes((error as { statusCode?: number }).statusCode ?? 0)) {
         // Isolate failures per schedule. Never log message content or contact details.
@@ -283,14 +289,20 @@ export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport |
 
 export function startMonthlyWorker(pool: pg.Pool, transport?: SmsTransport | null) {
   let pending: Promise<void> | undefined;
+  let resuming: Promise<void> | undefined;
+  let stopping = false;
   const tick = () => {
+    // A long interrupted send must not hold back other accounts' schedules.
+    resuming ??= resumeCampaigns(pool, transport, clock, () => stopping)
+      .catch(error => logError('중단된 문자 발송을 확인할 수 없습니다.', error))
+      .finally(() => { resuming = undefined; });
     if (pending) return;
-    pending = runMonthlyWorker(pool, transport)
+    pending = runMonthlyWorker(pool, transport, clock, () => stopping)
       .catch(error => logError('월간 문자 예약을 확인할 수 없습니다.', error))
       .finally(() => { pending = undefined; });
   };
   const timer = setInterval(tick, 30_000);
   timer.unref();
   tick();
-  return { async stop() { clearInterval(timer); await pending; } };
+  return { async stop() { stopping = true; clearInterval(timer); await Promise.all([pending, resuming]); } };
 }

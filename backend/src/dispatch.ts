@@ -1,21 +1,25 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { page } from './customers.ts';
 import { logError } from './log.ts';
 
+// PostgreSQL cannot keep these characters as JSON, and its error would quote the message.
+const storable = (text: string) => !/\0|[\uD800-\uDFFF]/u.test(text);
 export const campaignAudience = z.strictObject({
   purpose: z.enum(['notice', 'promotion']),
-  product: z.string().trim().min(1).max(160).optional()
+  product: z.string().trim().min(1).max(160).refine(storable).optional()
 });
-export const campaignBody = z.string().trim().min(1).max(1000);
+export const campaignBody = z.string().trim().min(1).max(1000).refine(storable);
 const directAudience = campaignAudience.extend({ groupId: z.uuid().optional() });
 const campaignInput = directAudience.extend({ body: campaignBody, requestId: z.uuid() });
 type Audience = z.infer<typeof directAudience>;
 type Campaign = z.infer<typeof campaignInput>;
 type Source = 'manual' | 'monthly';
 type Outcome = 'accepted' | 'failed' | 'uncertain';
+/** True once the server is shutting down. The current recipient is finished and the rest is left to the next server. */
+export type Stopped = () => boolean;
 type Submission = { from: string; to: string; body: string; subject?: string; reference?: string };
 export type SmsTransport = {
   send(message: Submission): Promise<Outcome | { outcome: Outcome; providerId?: string }>;
@@ -105,7 +109,8 @@ const audienceCustomers = `
       THEN CASE WHEN $3::text IS NULL THEN '유지 중인 계약 없음' ELSE '해당 상품의 유지 중인 계약 없음' END
     WHEN normalize_kr_mobile(c.phone) IS NULL THEN '유효한 휴대전화 번호 없음'
     WHEN $2='promotion' AND EXISTS (SELECT FROM customers blocked WHERE blocked.account_id=c.account_id
-      AND blocked.marketing_consent='opted_out' AND normalize_kr_mobile(blocked.phone)=normalize_kr_mobile(c.phone))
+      AND blocked.marketing_consent='opted_out' AND normalize_kr_mobile(blocked.phone)=normalize_kr_mobile(c.phone)
+      UNION ALL SELECT FROM blocked_numbers b WHERE b.account_id=c.account_id AND b.number=normalize_kr_mobile(c.phone))
       THEN '해당 번호 광고 수신 거부'
     WHEN $2='promotion' AND c.marketing_consent <> 'consented' THEN '광고 수신 동의 미확인'
     END AS reason
@@ -179,12 +184,13 @@ function messageContent(sender: Sender, input: Campaign, now: Date) {
 
 export type DispatchResult = {
   id: string; requestId: string; groupName: string | null; purpose: Audience['purpose']; product: string | null; source: Source;
-  createdAt: string; targetCount: number; accepted: number; failed: number; uncertain: number; skipped: number;
+  createdAt: string; targetCount: number; pending: number; accepted: number; failed: number; uncertain: number; skipped: number;
 };
 
 const campaignResults = `
   SELECT c.id, c.request_id AS "requestId", c.purpose, c.product, c.group_name AS "groupName", c.source, c.created_at AS "createdAt",
     count(*)::int AS "targetCount",
+    count(*) FILTER (WHERE a.outcome IN ('pending','sending'))::int AS pending,
     count(*) FILTER (WHERE a.outcome='accepted')::int AS accepted,
     count(*) FILTER (WHERE a.outcome='failed')::int AS failed,
     count(*) FILTER (WHERE a.outcome='uncertain')::int AS uncertain,
@@ -200,9 +206,15 @@ export async function getCampaign(db: Db, accountId: string, requestId: string):
   return rows.length ? serialize(rows[0]) : null;
 }
 
+type Job = { input: Campaign; sender: Sender; scheduleId?: string };
+type Claim = { id: string; lease: string; accountId: string; source: Source; resumed?: boolean };
+// Longer than one recipient can take: two queries and a provider call limited to 10 seconds.
+const leaseTime = "interval '60 seconds'";
+
 // Commit the unique request and all attempts before contacting a provider. After an
 // interruption, replay reads the saved results and never resubmits unknown attempts.
-async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, source: Source, transport: SmsTransport | null, now: () => Date) {
+async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, source: Source, transport: SmsTransport | null, now: () => Date,
+  scheduleId?: string): Promise<Claim | null> {
   const hash = createHash('sha256').update(JSON.stringify([source, input.purpose, input.product ?? null, input.body, ...(input.groupId ? [input.groupId] : [])])).digest('hex');
   const client = await pool.connect();
   try {
@@ -231,9 +243,14 @@ async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, 
       for (const row of targets.rows) messageContent(sender, personalized(input, row.name), at);
     }
     const id = inserted.rows[0].id;
-    await client.query('INSERT INTO message_attempts (campaign_id, ordinal) SELECT $1, generate_series(1,$2::int)', [id, targets.rows.length]);
+    const lease = randomUUID();
+    const job: Job = { input, sender, scheduleId };
+    await client.query(`UPDATE message_campaigns SET job=$2, lease=$3, leased_until=now()+${leaseTime} WHERE id=$1`, [id, job, lease]);
+    await client.query(`INSERT INTO message_attempts (campaign_id, ordinal, number, outcome)
+      SELECT $1, ordinal, number, 'pending' FROM unnest($2::text[]) WITH ORDINALITY AS target(number, ordinal)`,
+      [id, targets.rows.map(row => row.number)]);
     await client.query('COMMIT');
-    return { id, targets: targets.rows, sender, transport };
+    return { id, lease, accountId, source };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -242,60 +259,123 @@ async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, 
   }
 }
 
+type Attempt = { ordinal: number; number: string };
+/** Moves a waiting recipient on and returns its state, but only while this server still holds the campaign. */
+async function advance(pool: pg.Pool, claim: Claim, ordinal: number, outcome: 'sending' | 'skipped') {
+  const { rows } = await pool.query<{ outcome: string }>(`
+    WITH held AS (
+      UPDATE message_campaigns SET leased_until=now()+${leaseTime} WHERE id=$1 AND lease=$2 AND job IS NOT NULL
+      RETURNING id, CASE WHEN $5 AND created_at <= now() - interval '1 hour' THEN 'skipped' ELSE $4 END AS next
+    )
+    UPDATE message_attempts a SET outcome=held.next, number=CASE WHEN held.next='sending' THEN number END
+    FROM held WHERE a.campaign_id=held.id AND a.ordinal=$3 AND a.outcome='pending' RETURNING a.outcome`,
+    [claim.id, claim.lease, ordinal, outcome, !!claim.resumed]);
+  return rows[0]?.outcome;
+}
+
+async function deliver(pool: pg.Pool, claim: Claim, transport: SmsTransport, now: () => Date, stopped: Stopped) {
+  const { id, lease, accountId, source } = claim;
+  const { rows: [held] } = await pool.query<{ job: Job }>('SELECT job FROM message_campaigns WHERE id=$1 AND lease=$2 AND job IS NOT NULL', [id, lease]);
+  if (!held) return;
+  const { input, sender: approved, scheduleId } = held.job;
+  const isPromotion = input.purpose === 'promotion';
+  const waiting = await pool.query<Attempt>(
+    "SELECT ordinal, number FROM message_attempts WHERE campaign_id=$1 AND outcome='pending' ORDER BY ordinal", [id]);
+  for (const { ordinal, number } of waiting.rows) {
+    if (stopped()) {
+      // Let the next server continue at once instead of waiting for the lease to run out.
+      await pool.query('UPDATE message_campaigns SET leased_until=now() WHERE id=$1 AND lease=$2', [id, lease]);
+      return;
+    }
+    const { rows } = await pool.query<{id: string; name: string; reason: string | null}>(
+      checkedRecipients, eligibleParams(accountId, input, number));
+    // Cancellation of withdrawal must not restart a disabled batch.
+    const sender = await readSender(pool, accountId, scheduleId);
+    const eligible = rows.filter(row => !row.reason);
+    const name = rows.every(row => row.name === rows[0].name) ? rows[0]?.name : null;
+    const at = now();
+    let content: ReturnType<typeof messageContent> | undefined;
+    if (eligible.length && sender?.number === approved.number &&
+        (!isPromotion || (sender.brand === approved.brand && sender.optOutNumber === approved.optOutNumber && promotionHours(at)))) {
+      try {
+        content = messageContent(sender, personalized(input, name), at);
+      } catch (error) {
+        // A name change after preflight can make the message too long.
+        if (!(error instanceof DispatchError)) throw error;
+      }
+    }
+    const state = await advance(pool, claim, ordinal, content ? 'sending' : 'skipped');
+    if (!state) return;
+    if (!content || state === 'skipped') continue;
+
+    let outcome: Outcome = 'uncertain';
+    let providerId: string | undefined;
+    try {
+      const result = await transport.send({ from: approved.number, to: number, ...content, reference: id + '/' + ordinal });
+      outcome = typeof result === 'string' ? result : result.outcome;
+      if (typeof result === 'object') providerId = result.providerId;
+    } catch (error) {
+      logError('문자 발송 결과를 확인하지 못했습니다.', error, { campaign: id });
+    }
+    const recipients = source === 'monthly' && outcome === 'accepted' ? eligible.map(row => row.id) : null;
+    // Another server may have marked this recipient uncertain meanwhile. The provider's answer is more exact.
+    await pool.query(`UPDATE message_attempts SET outcome=$3, provider_id=$4, recipient_ids=$5, number=NULL
+      WHERE campaign_id=$1 AND ordinal=$2 AND outcome IN ('sending','uncertain')`,
+      [id, ordinal, outcome, providerId ?? null, recipients]);
+  }
+  await pool.query('UPDATE message_campaigns SET job=NULL, lease=NULL, leased_until=NULL WHERE id=$1 AND lease=$2', [id, lease]);
+}
+
 export async function sendCampaign(pool: pg.Pool, accountId: string, input: Campaign, source: Source = 'manual',
   transport: SmsTransport | null = configuredTransport(), now = () => new Date(),
-  scheduleId?: string): Promise<DispatchResult> {
+  scheduleId?: string, stopped: Stopped = () => false): Promise<DispatchResult> {
   const campaign = campaignInput.parse(input);
-  const claim = await claimCampaign(pool, accountId, campaign, source, transport, now);
-  if (claim) {
-    for (const [index, target] of claim.targets.entries()) {
-      const isPromotion = campaign.purpose === 'promotion';
-      const { rows } = await pool.query<{id: string; name: string; reason: string | null}>(
-        checkedRecipients, eligibleParams(accountId, campaign, target.number));
-      // Cancellation of withdrawal must not restart a disabled batch.
-      const sender = await readSender(pool, accountId, scheduleId);
-      const eligible = rows.filter(row => !row.reason);
-      const name = rows.every(row => row.name === rows[0].name) ? rows[0]?.name : null;
-      const at = now();
-      let outcome: Outcome | 'skipped' = 'skipped';
-      let providerId: string | undefined;
-      if (eligible.length && sender?.number === claim.sender.number &&
-          (!isPromotion || (sender.brand === claim.sender.brand && sender.optOutNumber === claim.sender.optOutNumber && promotionHours(at)))) {
-        try {
-          const content = messageContent(sender, personalized(campaign, name), at);
-          const result = await claim.transport.send({
-            from: sender.number, to: target.number, ...content, reference: claim.id + '/' + (index + 1)
-          });
-          outcome = typeof result === 'string' ? result : result.outcome;
-          if (typeof result === 'object') providerId = result.providerId;
-        } catch (error) {
-          // A name change after preflight can make the message too long.
-          outcome = error instanceof DispatchError ? 'skipped' : 'uncertain';
-          if (outcome === 'uncertain') logError('문자 발송 결과를 확인하지 못했습니다.', error, { campaign: claim.id });
-        }
-      }
-      const recipients = source === 'monthly' && outcome === 'accepted' ? eligible.map(row => row.id) : null;
-      await pool.query('UPDATE message_attempts SET outcome=$3, provider_id=$4, recipient_ids=$5 WHERE campaign_id=$1 AND ordinal=$2',
-        [claim.id, index + 1, outcome, providerId ?? null, recipients]);
-    }
-  }
+  const claim = await claimCampaign(pool, accountId, campaign, source, transport, now, scheduleId);
+  if (claim && transport) await deliver(pool, claim, transport, now, stopped);
   const result = await getCampaign(pool, accountId, campaign.requestId);
   if (!result) throw new Error('발송 기록을 조회할 수 없습니다.');
   return result;
 }
 
-// These CTEs shadow both live tables only for this read. Sample rows never enter the contact book.
+// Continue campaigns whose server stopped. A recipient that was being sent stays uncertain, because
+// the provider may already have accepted it. After an hour the rest is dropped instead of arriving late.
+export async function resumeCampaigns(pool: pg.Pool, transport: SmsTransport | null = configuredTransport(),
+  now = () => new Date(), stopped: Stopped = () => false) {
+  const expired = "created_at <= now() - interval '1 hour'";
+  const abandoned = await pool.query<{ id: string }>(`
+    SELECT id FROM message_campaigns
+    WHERE job IS NOT NULL AND leased_until <= now() AND ($1 OR ${expired}) ORDER BY created_at, id`, [!!transport]);
+  for (const { id } of abandoned.rows) {
+    if (stopped()) return;
+    try {
+      const lease = randomUUID();
+      const { rows: [taken] } = await pool.query<{ accountId: string; source: Source; expired: boolean }>(`
+        UPDATE message_campaigns SET lease=$2, leased_until=now()+${leaseTime}
+        WHERE id=$1 AND job IS NOT NULL AND leased_until <= now() RETURNING account_id AS "accountId", source, ${expired} AS expired`, [id, lease]);
+      if (!taken) continue;
+      await pool.query(`UPDATE message_attempts SET number=NULL, outcome=CASE outcome WHEN 'sending' THEN 'uncertain' ELSE 'skipped' END
+        WHERE campaign_id=$1 AND (outcome='sending' OR ($2 AND outcome='pending'))`, [id, taken.expired]);
+      // With nothing left to send, this only closes the campaign.
+      await deliver(pool, { id, lease, accountId: taken.accountId, source: taken.source, resumed: true }, transport ?? { send: async () => 'failed' }, now, stopped);
+    } catch (error) {
+      logError('중단된 문자 발송을 이어서 처리하지 못했습니다.', error, { campaign: id });
+    }
+  }
+}
+
+// These CTEs shadow the live tables only for this read. Sample rows never enter the contact book.
 const sampleAudience = `
   customers(account_id,id,name,phone,marketing_consent) AS (VALUES
     ($1::uuid,'00000000-0000-4000-8000-000000000001'::uuid,'가상 A · 신규','01000000001','consented'),
     ($1::uuid,'00000000-0000-4000-8000-000000000002'::uuid,'가상 B · 당월 해지','01000000002','consented'),
     ($1::uuid,'00000000-0000-4000-8000-000000000003'::uuid,'가상 C · 유지','01000000003','unknown')
+  ), blocked_numbers(account_id,number) AS (SELECT $1::uuid,'' WHERE false
   ), customer_contracts AS (
     SELECT account_id,id AS customer_id,'예시 상품' AS product,
            CASE WHEN id='00000000-0000-4000-8000-000000000002'::uuid THEN 'cancelled' ELSE 'active' END AS status FROM customers
   ),`;
 
-export function dispatchRoutes(app: FastifyInstance, pool: pg.Pool, transport = configuredTransport()) {
+export function dispatchRoutes(app: FastifyInstance, pool: pg.Pool, transport = configuredTransport(), stopped?: Stopped) {
   app.get('/messaging/sender', req => senderStatus(pool, req.accountId, transport));
   app.post('/messaging/preview', async req => {
     const audience = directAudience.parse(req.body);
@@ -312,7 +392,13 @@ export function dispatchRoutes(app: FastifyInstance, pool: pg.Pool, transport = 
           ORDER BY name, id), '[]'::json) AS customers FROM audience WHERE reason IS DISTINCT FROM '그룹 외 고객'`,
       eligibleParams(req.accountId, input))).rows[0];
   });
-  app.post('/messaging/send', req => sendCampaign(pool, req.accountId, campaignInput.parse(req.body), 'manual', transport));
+  app.post('/messaging/send', req => sendCampaign(pool, req.accountId, campaignInput.parse(req.body), 'manual', transport,
+    undefined, undefined, stopped));
+  // Reading progress must never be able to start a campaign.
+  app.get('/messaging/send/:requestId', async (req, reply) => {
+    const { requestId } = z.object({ requestId: z.uuid() }).parse(req.params);
+    return await getCampaign(pool, req.accountId, requestId) ?? reply.code(404).send({ error: '발송 기록이 없습니다.' });
+  });
   app.get('/messaging/history', async req => {
     const { limit, offset } = page.parse(req.query);
     const { rows } = await pool.query(campaignResults + ' WHERE c.account_id=$1 GROUP BY c.id ORDER BY c.created_at DESC, c.id LIMIT $2 OFFSET $3',

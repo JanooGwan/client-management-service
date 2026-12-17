@@ -16,6 +16,8 @@ if (process.env.SERVE_WEB === 'true') {
 }
 const worker = startMonthlyWorker(pool);
 const notifications = push && startPushWorker(pool, push);
+// A scheduled send also stops after its current recipient, before open requests are drained.
+app.addHook('preClose', async () => { void worker.stop(); });
 app.addHook('onClose', async () => {
   await notifications?.stop();
   await worker.stop();

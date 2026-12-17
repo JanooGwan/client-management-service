@@ -48,9 +48,9 @@ export async function start(t: TestContext) {
     await login(page);
     return page;
   }
-  async function login(page: Page) {
-    await page.getByLabel('이메일', { exact: true }).fill(credentials.email);
-    await page.getByLabel('비밀번호', { exact: true }).fill(credentials.password);
+  async function login(page: Page, who = credentials) {
+    await page.getByLabel('이메일', { exact: true }).fill(who.email);
+    await page.getByLabel('비밀번호', { exact: true }).fill(who.password);
     await page.getByRole('button', { name: '로그인', exact: true }).click();
     await page.getByRole('navigation', { name: '주 메뉴' }).waitFor();
   }

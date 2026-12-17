@@ -29,6 +29,19 @@ curl -fsS https://meetly.r-e.kr/health
 - 이미지 다운로드에 실패하면 현재 앱은 계속 실행된다. 앱 교체 중에는 짧은 접속 중단이 있을 수 있다.
 - 교체 후 DB 연결까지 확인하는 로컬 `/health`가 성공해야 배포를 마친다. 실패하면 이전 로컬 이미지로 앱을 다시 만들고, 복구한 뒤에는 같은 실패 SHA를 건너뛴다. 중간에 VM이 재시작되면 다음 타이머 실행 시 복구부터 시도한다.
 - 이미지 복구 범위는 앱이다. DB 마이그레이션은 유지되므로 이전 앱과도 호환되도록 변경하고 파괴적 변경 전에는 별도로 백업한다. 복구 자체가 실패하면 로그와 앱 상태를 확인한다.
+- 마이그레이션 021 이전 앱으로 되돌아가면 번호별 수신거부 목록을 적용하지 않으므로 광고 발송을 멈춘다. 중단된 발송도 이어받지 않는다. 새 앱으로 1시간 안에 돌아가지 못하면 아래 SQL로 남은 수신 번호와 본문을 지운다. 보내던 번호는 ‘확인 필요’, 나머지는 ‘제외’로 남는다.
+
+```sql
+BEGIN;
+UPDATE message_attempts a SET number=NULL,
+  outcome=CASE a.outcome WHEN 'sending' THEN 'uncertain' ELSE 'skipped' END
+  FROM message_campaigns c WHERE c.id=a.campaign_id AND a.outcome IN ('pending','sending')
+    AND c.job IS NOT NULL AND c.leased_until <= now();
+UPDATE message_campaigns SET job=NULL, lease=NULL, leased_until=NULL
+  WHERE job IS NOT NULL AND leased_until <= now();
+COMMIT;
+```
+
 - 타이머 일시 정지는 `sudo systemctl disable --now meetly-deploy.timer`, 재개는 `sudo systemctl enable --now meetly-deploy.timer`다. 이미 시작한 배포는 완료될 때까지 기다린다.
 - 원래 Compose 파일의 고정 태그는 수정하지 않는다. 수동으로 기존 Compose 명령만 실행하면 이전 태그로 돌아갈 수 있으므로 앱 갱신에는 위 서비스를 사용한다. Compose 파일 경로나 실행 옵션을 바꾸면 설치 명령을 다시 실행한다.
 - 오래된 이미지 태그는 자동 삭제하지 않는다. `sudo docker system df`로 디스크를 확인하고 운영 중인 이미지와 복구용 `meetly-local:deploy-rollback`을 보존한다.
