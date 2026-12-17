@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { page } from './customers.ts';
+import { logError } from './log.ts';
 
 export const campaignAudience = z.strictObject({
   purpose: z.enum(['notice', 'promotion']),
@@ -53,6 +54,9 @@ export function solapiTransport(key: string, secret: string, submit = fetch): Sm
         })
       });
       if (!response.ok) {
+        // The provider's message can quote the recipient, so keep only its error name.
+        const problem = await response.json().catch(() => null) as { errorCode?: unknown } | null;
+        logError('문자 발송 업체 오류', { code: problem?.errorCode }, { status: response.status });
         return [400, 401, 403, 404, 413, 422, 429].includes(response.status) ? 'failed' : 'uncertain';
       }
       const result = z.object({
@@ -267,6 +271,7 @@ export async function sendCampaign(pool: pg.Pool, accountId: string, input: Camp
         } catch (error) {
           // A name change after preflight can make the message too long.
           outcome = error instanceof DispatchError ? 'skipped' : 'uncertain';
+          if (outcome === 'uncertain') logError('문자 발송 결과를 확인하지 못했습니다.', error, { campaign: claim.id });
         }
       }
       const recipients = source === 'monthly' && outcome === 'accepted' ? eligible.map(row => row.id) : null;

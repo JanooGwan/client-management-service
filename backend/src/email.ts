@@ -5,6 +5,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { digest } from './remember.ts';
 import { credentials, passwordHash } from './auth.ts';
+import { logError } from './log.ts';
 
 type Purpose = 'verify' | 'reset' | 'signup';
 export type Mailer = {
@@ -65,7 +66,7 @@ async function requestCode(pool: pg.Pool, mail: Mailer, purpose: Purpose, email:
     RETURNING account_id`, [email, purpose, hash]);
   if (!result.rowCount) return;
   // Do not expose account existence or SMTP errors through response times.
-  void mail.send(email, purpose, code).catch(() => console.error('인증 메일을 전송할 수 없습니다.'));
+  void mail.send(email, purpose, code).catch(error => logError('인증 메일을 전송할 수 없습니다.', error));
 }
 
 const signupInput = credentials.extend({

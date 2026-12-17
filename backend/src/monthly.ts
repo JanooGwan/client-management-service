@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { newId } from './customers.ts';
+import { logError } from './log.ts';
 import { campaignAudience, campaignBody, DispatchError, type DispatchResult, getCampaign, monthlyPreview, sendCampaign, type SmsTransport } from './dispatch.ts';
 
 const scheduleInput = campaignAudience.extend({
@@ -274,7 +275,7 @@ export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport |
     } catch (error) {
       if (![404, 409].includes((error as { statusCode?: number }).statusCode ?? 0)) {
         // Isolate failures per schedule. Never log message content or contact details.
-        console.error('월간 문자 예약 처리가 지연되었습니다.');
+        logError('월간 문자 예약 처리가 지연되었습니다.', error, { schedule: row.id, month });
       }
     }
   }
@@ -285,7 +286,7 @@ export function startMonthlyWorker(pool: pg.Pool, transport?: SmsTransport | nul
   const tick = () => {
     if (pending) return;
     pending = runMonthlyWorker(pool, transport)
-      .catch(() => console.error('월간 문자 예약을 확인할 수 없습니다.'))
+      .catch(error => logError('월간 문자 예약을 확인할 수 없습니다.', error))
       .finally(() => { pending = undefined; });
   };
   const timer = setInterval(tick, 30_000);

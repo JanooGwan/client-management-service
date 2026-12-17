@@ -1,10 +1,13 @@
 import { readdir, readFile } from 'node:fs/promises';
 import pg from 'pg';
+import { logError } from './log.ts';
 
 export function connect(connectionString = process.env.DATABASE_URL, options?: string) {
   if (!connectionString) throw new Error('DATABASE_URL이 필요합니다.');
   const pool = new pg.Pool({ connectionString, options, max: 5, connectionTimeoutMillis: 5000 });
-  pool.on('error', () => console.error('유휴 DB 연결이 종료되었습니다.'));
+  // The pool only listens to idle connections. One lost while in use would stop the whole server.
+  pool.on('connect', client => { client.on('error', error => logError('DB 연결이 끊겼습니다.', error)); });
+  pool.on('error', () => {});
   return pool;
 }
 
