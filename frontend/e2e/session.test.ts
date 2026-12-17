@@ -44,3 +44,16 @@ test('서버에 연결되지 않아도 로그아웃하면 기기에서 고객 �
   await page.getByText('서버에는 로그인이 남아 있을 수 있어요').waitFor();
   assert.equal(await page.evaluate(() => sessionStorage.getItem('folio-session')), null);
 });
+
+test('만료된 뒤 열지 못한 화면은 다시 로그인하면 바로 불러온다', async t => {
+  const { api, db, open, credentials } = await start(t);
+  await api('POST', 'customers', { name: '가상 고객' });
+  const page = await open('home');
+  await db.query('DELETE FROM sessions');
+  await page.evaluate(() => { location.hash = 'customers'; });
+  const again = page.getByRole('dialog', { name: '다시 로그인' });
+  await again.getByLabel('비밀번호', { exact: true }).fill(credentials.password);
+  await again.getByRole('button', { name: '로그인', exact: true }).click();
+  await page.getByRole('link', { name: '가상 고객' }).waitFor();
+  assert.equal(await page.getByText('로그인이 필요합니다').count(), 0);
+});

@@ -40,7 +40,7 @@ export default function Reconcile({ close, done }: { close: () => void; done: (n
   const choices = diff?.results.flatMap((r, i) => ["new", "add", "change"].includes(r.action) ? [i] : []) ?? [];
 
   return (
-    <Modal title="계약 명단 대조" close={() => { if (!action.busy) close(); }}>
+    <Modal guard title="계약 명단 대조" close={() => { if (!action.busy) close(); }}>
       <div className="contact-import roster">
         {!diff ? (
           <>

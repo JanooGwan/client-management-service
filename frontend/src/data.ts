@@ -177,13 +177,14 @@ async function request<T>(
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
-/** With keep, a refresh of the same path leaves the previous data on screen until the new one arrives. */
+/** A read that failed is repeated after signing in again. With keep, a refresh of the same path leaves the previous data on screen until the new one arrives. */
 export function useRead<T>(
   path: string | null,
   version = 0,
   keep = false,
 ): { data?: T; error?: string; loading?: boolean } {
-  const key = version + " " + path;
+  const [attempt, repeat] = useState(0);
+  const key = version + " " + attempt + " " + path;
   const [result, set] = useState<{ key: string; path?: string; data?: T; error?: string }>();
   useEffect(() => {
     if (!path) return;
@@ -199,6 +200,17 @@ export function useRead<T>(
       active = false;
     };
   }, [path, key]);
+  const failed = result?.key === key && result.error !== undefined;
+  useEffect(() => {
+    if (!failed) return;
+    const token = current()?.token;
+    const signedIn = () => {
+      const next = current()?.token;
+      if (next && next !== token) repeat(n => n + 1);
+    };
+    window.addEventListener("folio-session", signedIn);
+    return () => window.removeEventListener("folio-session", signedIn);
+  }, [failed]);
   if (result?.key === key) return result;
   return keep && result?.data !== undefined && result.path === path ? { data: result.data, loading: true } : {};
 }

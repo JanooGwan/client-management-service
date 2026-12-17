@@ -73,3 +73,24 @@ test('서버가 응답하지 않으면 기다리기를 멈추고 다시 저장�
   await page.getByText('저장했습니다.').waitFor();
   assert.equal((await api('GET', 'customers')).length, 1);
 });
+
+test('응답이 끊긴 메모를 다른 곳에서 고쳤다면 다시 저장할 때 최신 내용을 먼저 보여 준다', async t => {
+  const { api, db, open } = await start(t);
+  const { id } = await api('POST', 'customers', { name: '가상 고객' });
+  const page = await open('customer/' + id);
+  const save = page.getByRole('button', { name: '저장', exact: true });
+  await page.getByRole('button', { name: '상담 메모 추가' }).first().click();
+  await page.getByLabel('상담 내용').fill('처음 쓴 메모');
+  await loseFirstResponse(page, /\/notes(\?|$)/);
+  await save.click();
+  await page.getByText('연결할 수 없습니다. 네트워크를 확인하세요.').waitFor();
+  const [note] = await api('GET', `customers/${id}/notes`);
+  await api('PUT', `customers/${id}/notes/${note.id}?version=${note.version}`, { body: '휴대폰에서 덧붙인 메모', consulted_at: note.consulted_at });
+  await save.click();
+  await page.getByRole('heading', { name: '지금 저장된 내용' }).waitFor();
+  await page.getByText('휴대폰에서 덧붙인 메모').waitFor();
+  assert.equal((await db.query('SELECT body FROM notes')).rows[0].body, '휴대폰에서 덧붙인 메모');
+  await page.getByRole('button', { name: '내 내용으로 저장' }).click();
+  await page.getByText('저장했습니다.').waitFor();
+  assert.deepEqual((await db.query('SELECT body FROM notes')).rows, [{ body: '처음 쓴 메모' }]);
+});

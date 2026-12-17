@@ -102,3 +102,13 @@ test('직접 발송 문구는 다른 화면을 보고 돌아와도 남고 로그
   await menu.getByRole('link', { name: '문자' }).click();
   assert.equal(await page.getByRole('textbox', { name: '문자 내용' }).inputValue(), '');
 });
+
+test('붙여 넣은 계약 명단은 창을 닫기 전에 한 번 묻는다', async t => {
+  const { api, open } = await start(t);
+  await api('POST', 'customers', { name: '가상 고객' });
+  const page = await open('customers');
+  await page.getByRole('button', { name: '계약 명단 대조' }).click();
+  await page.getByLabel('이름, 전화번호, 상품, 상태').fill('가상 A,01000001111,예시 상품,유지');
+  await page.getByRole('button', { name: '닫기', exact: true }).click();
+  await page.getByText('저장하지 않은 내용이 있어요').waitFor();
+});
