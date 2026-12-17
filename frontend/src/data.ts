@@ -114,10 +114,30 @@ export class ApiError extends Error {
   }
 }
 
+/** Pass 0 as the timeout when the server needs as long as the work takes. */
 export async function api<T>(
   path: string,
   method = "GET",
   data?: object,
+  timeout = 20000,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = timeout ? setTimeout(() => controller.abort(), timeout) : undefined;
+  try {
+    return await request<T>(path, method, data, controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("서버 응답이 늦어지고 있어요. 잠시 후 다시 시도해 주세요.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function request<T>(
+  path: string,
+  method: string,
+  data: object | undefined,
+  signal: AbortSignal,
 ): Promise<T> {
   const headers: Record<string, string> = {};
   const before = current();
@@ -126,7 +146,7 @@ export async function api<T>(
   if (data) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
-    res = await fetch(path, { method, headers, body: JSON.stringify(data) });
+    res = await fetch(path, { method, headers, body: JSON.stringify(data), signal });
   } catch {
     throw new Error("연결할 수 없습니다. 네트워크를 확인하세요.");
   }
@@ -136,7 +156,7 @@ export async function api<T>(
     if (next?.loginId === before.loginId && next.token !== token &&
         next.token.split(".")[1] === token?.split(".")[1]) {
       headers.Authorization = "Bearer " + next.token;
-      res = await fetch(path, { method, headers, body: JSON.stringify(data) });
+      res = await fetch(path, { method, headers, body: JSON.stringify(data), signal });
     }
   }
   if (!res.ok) {

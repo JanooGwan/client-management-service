@@ -112,7 +112,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
       const result = await api<Batch>("/api/messaging/send", "POST", {
         ...payload,
         requestId,
-      });
+      }, 0);
       sessionStorage.removeItem(key);
       setLast(result);
       setCount(null);

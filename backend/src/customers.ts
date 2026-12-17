@@ -1,9 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 // Missing versions from older clients cannot match a non-null database version.
 export const versionGuard = z.object({ version: z.uuid().optional() });
+// The screen sends one id per form, so repeating a save whose response was lost does not add a second row.
+export const newId = z.object({ id: z.uuid().default(() => randomUUID()) });
 export const customerParams = z.object({ customerId: z.uuid() });
 export const page = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -88,9 +91,14 @@ export function customerRoutes(app: FastifyInstance, pool: pg.Pool) {
 
   app.post('/customers', async (req, reply) => {
     const { name, phone, email } = customer.parse(req.body);
+    const { id } = newId.parse(req.query);
+    // A recorded consent belongs to the saved phone number, so a repeated save must not replace it.
     const result = await pool.query(`
-      INSERT INTO customers (account_id, name, phone, email) VALUES ($1, $2, $3, $4)
-      RETURNING id, name, phone, email`, [req.accountId, name, phone, email]);
+      INSERT INTO customers (id, account_id, name, phone, email) VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (id) DO UPDATE SET name=excluded.name, phone=excluded.phone, email=excluded.email
+        WHERE customers.account_id=excluded.account_id AND customers.marketing_consent='unknown'
+      RETURNING id, name, phone, email`, [id, req.accountId, name, phone, email]);
+    if (!result.rowCount) return reply.code(409).send({ error: '이미 저장된 고객이에요. 고객 수첩에서 확인해 주세요.' });
     return reply.code(201).send(result.rows[0]);
   });
 

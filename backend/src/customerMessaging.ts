@@ -3,7 +3,7 @@ import { labelRoutes } from './labels.ts';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { customerParams, found, matchesStoredPhone, versionGuard } from './customers.ts';
+import { customerParams, found, matchesStoredPhone, newId, versionGuard } from './customers.ts';
 
 const importBody = z.strictObject({
   groupId: z.uuid().optional(),
@@ -114,10 +114,13 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.post(path + '/contracts', async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
     const { product, expiresOn } = contractBody.parse(req.body);
+    const { id } = newId.parse(req.query);
     const contract = found((await pool.query(`
-      INSERT INTO customer_contracts (account_id, customer_id, product, expires_on)
-      SELECT account_id, id, $3, $4 FROM customers WHERE account_id=$1 AND id=$2
-      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, product, expiresOn])).rows);
+      INSERT INTO customer_contracts AS k (account_id, customer_id, product, expires_on, id)
+      SELECT account_id, id, $3, $4, $5 FROM customers WHERE account_id=$1 AND id=$2
+      ON CONFLICT (id) DO UPDATE SET product=excluded.product, expires_on=excluded.expires_on
+        WHERE (k.account_id, k.customer_id) = (excluded.account_id, excluded.customer_id)
+      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, product, expiresOn, id])).rows);
     return reply.code(201).send(contract);
   });
 

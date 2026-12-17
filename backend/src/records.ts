@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { customerParams, found, page } from './customers.ts';
+import { customerParams, found, newId, page } from './customers.ts';
 
 const timestamp = z.iso.datetime({ offset: true })
   .refine(value => Number.isFinite(Date.parse(value)), '시간대를 확인하세요.')
@@ -42,11 +42,14 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
     app.post(collection, async (req, reply) => {
       const { customerId } = customerParams.parse(req.params);
       const data: Record<string, unknown> = schema.parse(req.body);
-      const placeholders = fields.map((_, i) => '$' + (i + 3)).join(', ');
+      const { id } = newId.parse(req.query);
+      const placeholders = fields.map((_, i) => '$' + (i + 4)).join(', ');
       const result = await pool.query(`
-        INSERT INTO ${table} (account_id, customer_id, ${columns})
-        SELECT account_id, id, ${placeholders} FROM customers WHERE account_id=$1 AND id=$2
-        RETURNING ${projection}`, [req.accountId, customerId, ...fields.map(field => data[field])]);
+        INSERT INTO ${table} (account_id, customer_id, id, ${columns})
+        SELECT account_id, id, $3, ${placeholders} FROM customers WHERE account_id=$1 AND id=$2
+        ON CONFLICT (id) DO UPDATE SET ${fields.map(field => field + '=excluded.' + field).join(', ')}
+          WHERE (${table}.account_id, ${table}.customer_id) = (excluded.account_id, excluded.customer_id)
+        RETURNING ${projection}`, [req.accountId, customerId, id, ...fields.map(field => data[field])]);
       return reply.code(201).send(found(result.rows));
     });
     app.get(item, async req => {

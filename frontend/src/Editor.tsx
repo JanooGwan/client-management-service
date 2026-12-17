@@ -98,6 +98,8 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
     [end, setEnd] = useState(() =>
       localInput(item?.ends_at ?? edit.draft?.ends_at ?? new Date(Date.now() + 3600000).toISOString()),
     );
+  // Saving again after a lost response must not add a second record.
+  const [newId] = useState(() => crypto.randomUUID());
   const [attempt, retry] = useState(0);
   const [conflict, setConflict] = useState(false);
   const preview = useRead<Record<Kind, number> & { name: string; version: string }>(
@@ -181,7 +183,8 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
               };
             }
             if (isCustomer && customer) return saveCustomer(path, customer.version, body);
-            await api(path, existing ? "PUT" : "POST", body);
+            if (existing) await api(path, "PUT", body);
+            else await api(path + "?id=" + newId, "POST", body);
             done();
           });
         }}
