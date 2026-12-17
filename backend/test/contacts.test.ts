@@ -263,7 +263,7 @@ test('삭제 확인 후 추가되거나 수정된 메모는 다시 확인하기 
   await a.call('DELETE',path,undefined,409);
   const after = await preview();
   assert.equal(after.notes,1);
-  await a.call('PUT',path+'/notes/'+note.id,{...payload,body:'수정된 가상 상담'});
+  await a.call('PUT',path+'/notes/'+note.id+'?version='+note.version,{...payload,body:'수정된 가상 상담'});
   await a.call('DELETE',path+'?version='+after.version,undefined,409);
   assert.equal((await a.call('GET',path+'/notes'))[0].body,'수정된 가상 상담');
   const confirmed = path+'?version='+(await preview()).version;

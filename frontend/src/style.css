@@ -651,6 +651,10 @@ dialog {
 dialog::backdrop {
   background: #24291f66;
 }
+/* The session has ended, so customer details must not show through. */
+dialog.relogin::backdrop {
+  background: #f7f5ef;
+}
 .modal-head {
   display: flex;
   align-items: center;
@@ -659,6 +663,38 @@ dialog::backdrop {
 }
 .modal-head h2 {
   margin: 0;
+}
+.leave-check {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 18px;
+}
+.leave-check p {
+  margin: 0 0 10px;
+}
+.leave-check .row-actions {
+  flex-wrap: wrap;
+}
+.latest-record {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+}
+.latest-record h3,
+.past-heading {
+  margin: 16px 0 8px;
+  font-size: 15px;
+}
+.latest-record small {
+  color: var(--muted);
+}
+.latest-text {
+  max-height: 180px;
+  margin: 4px 0 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .actions {
   justify-content: flex-end;

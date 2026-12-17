@@ -34,6 +34,8 @@ npm run dev
 
 개발 서버는 5173번 포트에서 열리며 API와 인증 요청을 같은 컴퓨터의 3000번 포트로 전달한다. 새로 가입하려면 [메일 발송 설정](docs/account-templates.md)을 마치고 이메일로 받은 인증번호를 입력한다. 로그인하면 고객, 상담 메모, 할 일, 일정을 관리할 수 있다. 로그인 세션은 브라우저 탭의 세션 저장소에 보관하고, 고객 정보는 API로 조회한다. 명단과 상담 요약 테스트는 `npm test`, 빌드와 타입 검사는 `npm run build`, 빌드 결과의 로컬 확인은 `npm run preview`를 사용한다.
 
+화면 흐름은 빌드한 웹과 실제 API를 함께 띄워 브라우저에서 검증한다. `backend`와 `frontend`에서 `npm ci`를 마치고 웹을 빌드한 뒤, `frontend`에서 `TEST_DATABASE_URL`에 빈 개발용 PostgreSQL 주소를 지정해 `npm run test:e2e`를 실행한다. Windows는 설치된 Edge를, 그 밖에는 Chrome을 사용하며 `E2E_BROWSER`로 바꿀 수 있다. 문자는 보내지 않고 임시 스키마는 끝나면 지운다.
+
 ## Meetly 기획 시작하기
 
 새 기능을 기획할 때는 [grill-me](.agents/skills/grill-me/SKILL.md)를 기본으로 사용한다. 두 스킬 파일이 저장소에 포함되어 있어 별도 설치가 필요 없다. “월간 문자 발송 전에 해지 고객을 한 번 더 확인하는 기능을 기획해 줘”처럼 요청하거나 `$grill-me`를 직접 호출할 수 있다.

@@ -94,12 +94,12 @@ test('일정과 읽음 상태를 계정별로 격리하고 일정 수정과 삭�
   assert.equal((await a.inbox()).unread,1);
   await a.mark([item.key]);
   const path = a.path+'/events/'+e.id;
-  await a.request('PUT',path,{...event,title:'변경된 상담'});
+  const {version} = await a.request('PUT',path+'?version='+e.version,{...event,title:'변경된 상담'});
   assert.equal((await a.inbox()).unread,1);
   await a.mark([item.key],true,404);
   setTime('2026-12-16T00:00:00+09:00');
   assert.equal((await a.inbox()).items[0].state,'past');
-  await a.request('DELETE',path,undefined,204);
+  await a.request('DELETE',path+'?version='+version,undefined,204);
   assert.equal((await a.inbox()).unread,0);
   setTime('2026-12-23T00:00:00+09:00');
   assert.equal((await b.inbox()).unread,0);

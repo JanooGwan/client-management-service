@@ -50,7 +50,9 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
   const owner = await account('contract-owner@example.invalid');
   const other = await account('contract-other@example.invalid');
   const base = '/api/customers';
-  const existing = await request('POST', base, 201, owner, { name: '가상 기존', phone: '+82 10-0000-0000' });
+  // The API only serves migrated databases, so the older row is written directly.
+  const { rows: [existing] } = await pool.query(`INSERT INTO customers(account_id,name,phone)
+    SELECT account_id,'가상 기존','+82 10-0000-0000' FROM sessions WHERE token_hash=$1 RETURNING id`, [digest(owner)]);
   await Promise.all([migrate(pool), migrate(pool)]);
   const path = base + '/' + existing.id;
   async function consentUrl(customer: string) {

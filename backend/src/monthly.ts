@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
+import { newId } from './customers.ts';
 import { campaignAudience, campaignBody, DispatchError, type DispatchResult, getCampaign, monthlyPreview, sendCampaign, type SmsTransport } from './dispatch.ts';
 
 const scheduleInput = campaignAudience.extend({
@@ -174,11 +175,22 @@ export function monthlyRoutes(app: FastifyInstance, pool: pg.Pool, transport?: S
     if (mode === 'automatic' && purpose === 'promotion' && (time < '08:00' || time >= '21:00')) {
       throw new MonthlyError('광고 문자의 자동 발송 시각은 한국 시간 08:00부터 21:00 전까지 지정해 주세요.', 400);
     }
-    const { rows } = await pool.query(`INSERT INTO monthly_schedules (account_id,name,day,send_time,mode,purpose,product,created_at)
-      SELECT id,$2,$3,$4,$5,$6,$7,$8 FROM accounts
-      WHERE id=$1 AND withdrawal_until IS NULL FOR SHARE RETURNING id`,
-      [req.accountId, name, day, time, mode, purpose, product, now()]);
-    if (!rows.length) throw new MonthlyError('로그인이 필요합니다.', 401);
+    const { id } = newId.parse(req.query);
+    // Once a month has its own message, a repeated request must not change what was approved.
+    const { rows } = await pool.query(`INSERT INTO monthly_schedules AS s (account_id,name,day,send_time,mode,purpose,product,created_at,id)
+      SELECT id,$2,$3,$4,$5,$6,$7,$8,$9 FROM accounts
+      WHERE id=$1 AND withdrawal_until IS NULL FOR SHARE
+      ON CONFLICT (id) DO UPDATE SET name=excluded.name, day=excluded.day, send_time=excluded.send_time,
+        mode=excluded.mode, purpose=excluded.purpose, product=excluded.product
+        WHERE s.account_id=excluded.account_id AND s.enabled
+          AND NOT EXISTS (SELECT FROM monthly_occurrences WHERE schedule_id=s.id)
+      RETURNING id`,
+      [req.accountId, name, day, time, mode, purpose, product, now(), id]);
+    if (!rows.length) {
+      if ((await pool.query('SELECT FROM monthly_schedules WHERE id=$1', [id])).rowCount)
+        throw new MonthlyError('이미 추가한 일정이에요. 월간 발송 목록에서 확인해 주세요.', 409);
+      throw new MonthlyError('로그인이 필요합니다.', 401);
+    }
     return reply.code(201).send(await read(req.accountId, rows[0].id, kstMonth(now())));
   });
   app.delete(base + '/:id', async (req, reply) => {

@@ -67,9 +67,11 @@ function audienceLabel(s: Schedule) {
 function CreateSchedule({ close, done }: DialogProps) {
   const [mode, setMode] = useState<Mode>("reminder");
   const [purpose, setPurpose] = useState<Purpose>("notice");
+  const [newId] = useState(() => crypto.randomUUID());
   const action = useAction();
   return (
     <Modal
+      guard
       title="월간 일정 추가"
       close={() => {
         if (!action.busy) close();
@@ -83,7 +85,7 @@ function CreateSchedule({ close, done }: DialogProps) {
           const value = (key: string) => String(fields.get(key) || "").trim();
           void action.run(async () => {
             if (!value("name")) throw new Error("일정 이름을 입력하세요.");
-            await api(schedulesPath, "POST", {
+            await api(schedulesPath + "?id=" + newId, "POST", {
               name: value("name"),
               day: Number(value("day")),
               time: value("time"),
@@ -275,6 +277,7 @@ function ScheduleAction({
       : `${month} ${kind === "send" ? "발송 확인" : "문구 승인"}`;
   return (
     <Modal
+      guard
       title={title}
       close={() => {
         if (!action.busy) close();
@@ -304,6 +307,7 @@ function ScheduleAction({
                 `${path}/${s.month}/send`,
                 "POST",
                 { expectedBody: s.body },
+                0,
               );
               done(
                 result.hold_reason || `${month} ${stateLabels[result.state]}`,

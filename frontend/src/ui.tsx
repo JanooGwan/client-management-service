@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -7,6 +7,7 @@ import {
   X,
   Search,
 } from "lucide-react";
+import { useDialogBack, useLeaveWarning } from "./unsaved";
 export function Brand() {
   return (
     <span className="brand">
@@ -114,13 +115,26 @@ export function Empty({ children }: { children: ReactNode }) {
 export function Modal({
   title,
   close,
+  guard = false,
+  className,
   children,
 }: {
   title: string;
-  close: () => void;
+  /** Leave out when the dialog must be answered. */
+  close?: () => void;
+  /** Ask before X, Esc or back discards typed input. */
+  guard?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [changed, setChanged] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const unsaved = guard && changed;
+  const leave = () => unsaved ? setAsking(true) : close?.();
+  useDialogBack(leave);
+  useLeaveWarning(unsaved);
   useEffect(() => {
     const el = ref.current!;
     el.showModal();
@@ -129,18 +143,37 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      className={className}
+      onInput={() => setChanged(true)}
       onCancel={(e) => {
+        // A cancelled file picker inside the dialog also bubbles up here.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        close();
+        leave();
       }}
-      aria-labelledby="dialog-title"
+      // Chrome closes the dialog by itself when Esc is pressed twice in a row.
+      onClose={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.showModal();
+      }}
+      aria-labelledby={titleId}
     >
       <div className="modal-head">
-        <h2 id="dialog-title">{title}</h2>
-        <button className="icon" aria-label="닫기" onClick={close}>
-          <X size={20} />
-        </button>
+        <h2 id={titleId}>{title}</h2>
+        {close && (
+          <button className="icon" aria-label="닫기" onClick={leave}>
+            <X size={20} />
+          </button>
+        )}
       </div>
+      {asking && (
+        <div className="leave-check" role="alert">
+          <p>저장하지 않은 내용이 있어요.</p>
+          <div className="row-actions">
+            <button type="button" autoFocus onClick={() => setAsking(false)}>계속 작성</button>
+            <button type="button" onClick={close}>저장하지 않고 닫기</button>
+          </div>
+        </div>
+      )}
       {children}
     </dialog>
   );

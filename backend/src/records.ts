@@ -1,7 +1,7 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { customerParams, found, page } from './customers.ts';
+import { customerParams, found, newId, page, versionGuard } from './customers.ts';
 
 const timestamp = z.iso.datetime({ offset: true })
   .refine(value => Number.isFinite(Date.parse(value)), '시간대를 확인하세요.')
@@ -12,6 +12,8 @@ const tasks = z.strictObject({ title, completed: z.boolean().default(false) });
 const events = z.strictObject({ title, starts_at: timestamp, ends_at: timestamp })
   .refine(event => Date.parse(event.ends_at) >= Date.parse(event.starts_at), '종료 시각을 확인하세요.');
 
+// Upcoming events first, nearest at the top, then past events from the most recent.
+const nearest = `(ends_at < now()), CASE WHEN ends_at >= now() THEN starts_at END, starts_at DESC`;
 const resources = [
   { table: 'notes', schema: notes, fields: ['body', 'consulted_at'], extra: ', created_at', order: 'consulted_at DESC' },
   { table: 'tasks', schema: tasks, fields: ['title', 'completed'], extra: ', created_at', order: 'completed, created_at DESC' },
@@ -23,10 +25,17 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
   for (const { table, schema, fields, extra, order } of resources) {
     // SQL identifiers come exclusively from the fixed resource definitions above.
     const columns = fields.join(', ');
-    const projection = 'id, customer_id, ' + columns + extra;
+    const projection = 'id, customer_id, version, ' + columns + extra;
     const scope = 'account_id = $1 AND customer_id = $2 AND id = $3';
     const collection = '/customers/:customerId/' + table;
     const item = collection + '/:recordId';
+
+    async function changedElsewhere(reply: FastifyReply, params: unknown[], version?: string) {
+      found((await pool.query(`SELECT id FROM ${table} WHERE ${scope}`, params)).rows);
+      return reply.code(409).send({ error: version
+        ? '다른 곳에서 먼저 바꾼 기록이에요. 최신 내용을 확인해 주세요.'
+        : '화면이 오래됐어요. 내용을 복사해 두고 새로고침한 뒤 다시 저장해 주세요.' });
+    }
 
     app.get(collection, async req => {
       const { customerId } = customerParams.parse(req.params);
@@ -37,34 +46,47 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
       return (await pool.query(`
         SELECT ${projection} FROM ${table} WHERE account_id=$1 AND customer_id=$2
           ${from ? 'AND ends_at >= $5' : ''}
-        ORDER BY ${order}, id LIMIT $3 OFFSET $4`, [...owner, limit, offset, ...(from ? [from] : [])])).rows;
+        ORDER BY ${table === 'events' && !from ? nearest : order}, id LIMIT $3 OFFSET $4`, [...owner, limit, offset, ...(from ? [from] : [])])).rows;
     });
     app.post(collection, async (req, reply) => {
       const { customerId } = customerParams.parse(req.params);
       const data: Record<string, unknown> = schema.parse(req.body);
-      const placeholders = fields.map((_, i) => '$' + (i + 3)).join(', ');
-      const result = await pool.query(`
-        INSERT INTO ${table} (account_id, customer_id, ${columns})
-        SELECT account_id, id, ${placeholders} FROM customers WHERE account_id=$1 AND id=$2
-        RETURNING ${projection}`, [req.accountId, customerId, ...fields.map(field => data[field])]);
-      return reply.code(201).send(found(result.rows));
+      const { id } = newId.parse(req.query);
+      const placeholders = fields.map((_, i) => '$' + (i + 4)).join(', ');
+      const { rows } = await pool.query(`
+        INSERT INTO ${table} (account_id, customer_id, id, version, ${columns})
+        SELECT account_id, id, $3, $3, ${placeholders} FROM customers WHERE account_id=$1 AND id=$2
+        ON CONFLICT (id) DO UPDATE SET ${fields.map(field => field + '=excluded.' + field).join(', ')}
+          WHERE (${table}.account_id, ${table}.customer_id) = (excluded.account_id, excluded.customer_id)
+            AND (${table}.version=${table}.id OR (${fields.map(field => table + '.' + field)}) = (${fields.map(field => 'excluded.' + field)}))
+        RETURNING ${projection}`, [req.accountId, customerId, id, ...fields.map(field => data[field])]);
+      if (!rows.length) return changedElsewhere(reply, [req.accountId, customerId, id], id);
+      return reply.code(201).send(rows[0]);
     });
     app.get(item, async req => {
       const { customerId, recordId } = recordParams.parse(req.params);
       return found((await pool.query(`SELECT ${projection} FROM ${table} WHERE ${scope}`,
         [req.accountId, customerId, recordId])).rows);
     });
-    app.put(item, async req => {
+    app.put(item, async (req, reply) => {
       const { customerId, recordId } = recordParams.parse(req.params);
       const data: Record<string, unknown> = schema.parse(req.body);
-      const assignments = fields.map((field, i) => field + '=$' + (i + 4)).join(', ');
-      return found((await pool.query(`UPDATE ${table} SET ${assignments} WHERE ${scope} RETURNING ${projection}`,
-        [req.accountId, customerId, recordId, ...fields.map(field => data[field])])).rows);
+      const { version } = versionGuard.parse(req.query);
+      const params = [req.accountId, customerId, recordId];
+      const values = fields.map((_, i) => '$' + (i + 5)).join(', ');
+      // Repeating a save whose response was lost succeeds because the content already matches.
+      const { rows } = await pool.query(`
+        UPDATE ${table} SET (${columns}) = ROW(${values})
+        WHERE ${scope} AND (version=$4::uuid OR (${columns}) = (${values})) RETURNING ${projection}`,
+        [...params, version, ...fields.map(field => data[field])]);
+      return rows[0] ?? changedElsewhere(reply, params, version);
     });
     app.delete(item, async (req, reply) => {
       const { customerId, recordId } = recordParams.parse(req.params);
-      found((await pool.query(`DELETE FROM ${table} WHERE ${scope} RETURNING id`,
-        [req.accountId, customerId, recordId])).rows);
+      const { version } = versionGuard.parse(req.query);
+      const params = [req.accountId, customerId, recordId];
+      const { rowCount } = await pool.query(`DELETE FROM ${table} WHERE ${scope} AND version=$4::uuid`, [...params, version]);
+      if (!rowCount) return changedElsewhere(reply, params, version);
       return reply.code(204).send();
     });
   }
@@ -75,14 +97,14 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
     const owner = [req.accountId, customerId];
     found((await pool.query('SELECT id FROM customers WHERE account_id=$1 AND id=$2', owner)).rows);
     return (await pool.query(`
-      SELECT 'notes' AS kind,id,customer_id,consulted_at AS moment,body,consulted_at,
+      SELECT 'notes' AS kind,id,customer_id,version,consulted_at AS moment,body,consulted_at,
              NULL::text AS title,NULL::boolean AS completed,NULL::timestamptz AS starts_at,NULL::timestamptz AS ends_at
         FROM notes WHERE account_id=$1 AND customer_id=$2
       UNION ALL
-      SELECT 'tasks',id,customer_id,created_at,NULL,NULL,title,completed,NULL,NULL
+      SELECT 'tasks',id,customer_id,version,created_at,NULL,NULL,title,completed,NULL,NULL
         FROM tasks WHERE account_id=$1 AND customer_id=$2
       UNION ALL
-      SELECT 'events',id,customer_id,starts_at,NULL,NULL,title,NULL,starts_at,ends_at
+      SELECT 'events',id,customer_id,version,starts_at,NULL,NULL,title,NULL,starts_at,ends_at
         FROM events WHERE account_id=$1 AND customer_id=$2
       ORDER BY moment DESC,kind,id LIMIT $3 OFFSET $4`, [...owner, limit, offset])).rows;
   });
@@ -107,10 +129,10 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.get('/events', async req => {
     const { from, to, limit, offset } = calendar.parse(req.query);
     return (await pool.query(`
-      SELECT e.id, e.customer_id, c.name AS customer_name, e.title, e.starts_at, e.ends_at
+      SELECT e.id, e.customer_id, e.version, c.name AS customer_name, e.title, e.starts_at, e.ends_at
       FROM events e JOIN customers c ON (c.account_id, c.id) = (e.account_id, e.customer_id)
       WHERE e.account_id=$1 AND ($2::timestamptz IS NULL OR e.ends_at >= $2)
         AND ($3::timestamptz IS NULL OR e.starts_at < $3)
-      ORDER BY e.starts_at, e.id LIMIT $4 OFFSET $5`, [req.accountId, from, to, limit, offset])).rows;
+      ORDER BY ${from ? 'e.starts_at' : nearest}, e.id LIMIT $4 OFFSET $5`, [req.accountId, from, to, limit, offset])).rows;
   });
 }

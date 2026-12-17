@@ -38,6 +38,7 @@ function SettingsEditor({
   customerChanged: () => void;
 }) {
   const action = useAction();
+  const [newId] = useState(() => crypto.randomUUID());
   const [status, setStatus] = useState(consent.status);
   const [method, setMethod] = useState(consent.method ?? "");
   const [product, setProduct] = useState("");
@@ -53,6 +54,7 @@ function SettingsEditor({
           : "유지로 변경";
   return (
     <Modal
+      guard
       title={title}
       close={() => {
         if (!action.busy) close();
@@ -64,7 +66,7 @@ function SettingsEditor({
           e.preventDefault();
           void action.run(async () => {
             if (editor.kind === "product") {
-              await api(base + "/contracts", "POST", {
+              await api(base + "/contracts?id=" + newId, "POST", {
                 product: product.trim(), expiresOn: expiry || null,
               });
             } else if (editor.kind === "expiry") {
