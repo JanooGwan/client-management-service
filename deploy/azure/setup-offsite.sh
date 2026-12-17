@@ -22,7 +22,7 @@ az storage account management-policy create -g "$group" --account-name "$account
     "actions": {"baseBlob": {"delete": {"daysAfterCreationGreaterThan": 14}}}}}]}'
 
 # Adding is the only permission. Someone who takes over the VM cannot read, replace or delete earlier backups.
-if [[ -z $(az role definition list --name "$role" --query '[].roleName' -o tsv) ]]; then
+if [[ -z $(az role definition list --name "$role" --scope "$group_id" --query '[].roleName' -o tsv) ]]; then
   az role definition create -o none --role-definition "{
     \"Name\": \"$role\", \"Description\": \"Add new Meetly backups without reading or changing existing ones\",
     \"Actions\": [], \"DataActions\": [\"Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action\"],
