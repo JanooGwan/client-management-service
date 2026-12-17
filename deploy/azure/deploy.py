@@ -63,6 +63,10 @@ def replace(compose, image):
     raise RuntimeError("Meetly health check failed")
 
 
+def migrations(image):
+    return output("docker", "run", "--rm", "--network", "none", "--entrypoint", "ls", image, "/app/backend/migrations")
+
+
 def deploy():
     compose = json.loads((DIRECTORY / "compose.json").read_text())
     state_file = STATE / "release.json"
@@ -89,6 +93,10 @@ def deploy():
 
     run("docker", "pull", image)
     previous = output("docker", "inspect", "-f", "{{.Image}}", container)
+    if migrations(image) != migrations(previous):
+        # Restoring the old app does not undo a migration. Without a fresh backup, keep the running app.
+        run("systemctl", "start", "meetly-backup.service")
+        print(f"Backed up the database before {sha}", flush=True)
     run("docker", "tag", previous, rollback)
     state = {"pending": sha}
     save(state_file, state)
