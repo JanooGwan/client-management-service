@@ -70,6 +70,7 @@ function CreateSchedule({ close, done }: DialogProps) {
   const action = useAction();
   return (
     <Modal
+      guard
       title="월간 일정 추가"
       close={() => {
         if (!action.busy) close();
@@ -275,6 +276,7 @@ function ScheduleAction({
       : `${month} ${kind === "send" ? "발송 확인" : "문구 승인"}`;
   return (
     <Modal
+      guard
       title={title}
       close={() => {
         if (!action.busy) close();

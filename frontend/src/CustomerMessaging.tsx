@@ -53,6 +53,7 @@ function SettingsEditor({
           : "유지로 변경";
   return (
     <Modal
+      guard
       title={title}
       close={() => {
         if (!action.busy) close();

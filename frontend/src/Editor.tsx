@@ -124,7 +124,7 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
   const name = isCustomer ? "고객" : labels[kind];
   const title = name + " " + (remove ? "삭제" : existing ? "수정" : "추가");
   return (
-    <Modal title={title} close={dismiss}>
+    <Modal title={title} close={dismiss} guard={!remove}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

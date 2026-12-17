@@ -1,9 +1,10 @@
 import { GroupSelect, type Label } from "./Labels";
 import { Info, Phone, UsersRound } from "lucide-react";
 import MessageField, { MessageExample } from "./MessageField";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { api, current, inDemo, dateTime, LIMIT, paged, useRead } from "./data";
 import { Modal, Pages, Status, useAction } from "./ui";
+import { useLeaveWarning } from "./unsaved";
 import MonthlyMessages from "./MonthlyMessages";
 import Practice, { type PracticeSchedule } from "./Practice";
 import "./messaging.css";
@@ -51,13 +52,37 @@ async function pendingKey(payload: object) {
   );
 }
 
+interface Draft {
+  owner?: string;
+  group?: Label;
+  purpose: Purpose;
+  product: string;
+  bodies: Record<Purpose, string>;
+}
+const emptyDraft: Draft = { purpose: "notice", product: "", bodies: { notice: "", promotion: "" } };
+// Kept in memory only, so moving to another screen does not lose the message.
+let draft = emptyDraft;
+const draftChanged = new Set<() => void>();
+function saveDraft(next: Partial<Draft>) {
+  draft = { ...draft, ...next };
+  draftChanged.forEach(update => update());
+}
+if (typeof window !== "undefined") window.addEventListener("folio-session", () => {
+  if (draft.owner !== current()?.email) draft = emptyDraft;
+});
+function useDraft() {
+  return useSyncExternalStore(update => {
+    draftChanged.add(update);
+    return () => { draftChanged.delete(update); };
+  }, () => draft);
+}
+
 function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
-  const [group, setGroup] = useState<Label>();
-  const [purpose, setPurpose] = useState<Purpose>("notice");
-  const [product, setProduct] = useState("");
-  const [drafts, setDrafts] = useState({ notice: "", promotion: "" });
-  const body = drafts[purpose];
-  const setBody = (value: string) => setDrafts(old => ({ ...old, [purpose]: value }));
+  const { group, purpose, product, bodies } = useDraft();
+  const change = (next: Partial<Draft>) => saveDraft({ ...next, owner: current()?.email });
+  const body = bodies[purpose];
+  const setBody = (value: string) => change({ bodies: { ...draft.bodies, [purpose]: value } });
+  useLeaveWarning(!!(bodies.notice.trim() || bodies.promotion.trim()));
   const [count, setCount] = useState<number | null>(null);
   const [last, setLast] = useState<Batch | null>(null);
   const action = useAction();
@@ -91,7 +116,8 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
       sessionStorage.removeItem(key);
       setLast(result);
       setCount(null);
-      setBody("");
+      // Another message may have been started on return to this tab.
+      if (draft.bodies[purpose].trim() === payload.body) setBody("");
       onSent();
     });
   return (
@@ -113,13 +139,13 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
         }}
       >
         <div className="message-options">
-          <GroupSelect value={group} change={setGroup} disabled={action.busy} />
+          <GroupSelect value={group} change={group => change({ group })} disabled={action.busy} />
           <label>
             문자 목적
             <select
               disabled={action.busy}
               value={purpose}
-              onChange={(e) => setPurpose(e.target.value as Purpose)}
+              onChange={(e) => change({ purpose: e.target.value as Purpose })}
             >
               <option value="notice">계약 안내</option>
               <option value="promotion">광고·사은품 안내</option>
@@ -132,7 +158,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
               value={product}
               maxLength={160}
               placeholder="비워 두면 모든 계약 상품"
-              onChange={(e) => setProduct(e.target.value)}
+              onChange={(e) => change({ product: e.target.value })}
             />
           </label>
         </div>

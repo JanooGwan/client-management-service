@@ -54,5 +54,5 @@ export async function start(t: TestContext) {
     await page.getByRole('button', { name: '로그인', exact: true }).click();
     await page.getByRole('navigation', { name: '주 메뉴' }).waitFor();
   }
-  return { db, api, open, sent, account, credentials };
+  return { db, api, open, login, sent, account, credentials };
 }
