@@ -4,6 +4,7 @@ import type { TokenMessage } from 'firebase-admin/messaging';
 import type pg from 'pg';
 import { z } from 'zod';
 import { currentSchedules } from './monthly.ts';
+import { logError } from './log.ts';
 
 export type PushConfig = { key: Buffer; send: (message: TokenMessage) => Promise<unknown> };
 
@@ -114,7 +115,7 @@ export async function runPush(pool: pg.Pool, config: PushConfig, at = new Date()
         } catch (e) {
           if ((e as { code?: string })?.code === 'messaging/registration-token-not-registered') {
             await pool.query('DELETE FROM push_devices WHERE session_hash=$1 AND token_hash=$2', [session, device.token_hash]);
-          } else console.error('월간 푸시 알림 실패. 기기별 최대 3회 시도합니다.');
+          } else logError('월간 푸시 알림 실패. 기기별 최대 3회 시도합니다.', e);
         }
       }
     }
@@ -125,7 +126,7 @@ export function startPushWorker(pool: pg.Pool, config: PushConfig) {
   let pending: Promise<void> | undefined;
   const tick = () => {
     pending ??= runPush(pool, config)
-      .catch(() => console.error('월간 푸시 알림 확인 실패'))
+      .catch(error => logError('월간 푸시 알림 확인 실패', error))
       .finally(() => { pending = undefined; });
   };
   const timer = setInterval(tick, 60000);
