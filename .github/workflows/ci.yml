@@ -46,6 +46,15 @@ jobs:
           TEST_DATABASE_URL: postgresql://crm_test:ci_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_test
       - name: Test Rust and web, build Ubuntu runtime
         run: docker build -t meetly:ci .
+      - name: Test the built web app in Chrome
+        env:
+          TEST_DATABASE_URL: postgresql://crm_test:ci_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_test
+        run: |
+          npm --prefix frontend ci
+          container=$(docker create meetly:ci)
+          docker cp "$container:/app/frontend/dist" frontend/dist
+          docker rm "$container"
+          npm --prefix frontend run test:e2e
       - name: Check production startup
         env:
           DATABASE_URL: postgresql://crm_test:ci_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/crm_test
