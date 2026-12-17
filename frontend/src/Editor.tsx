@@ -119,8 +119,10 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
     if (conflict || latest) refreshCustomer();
   }
   async function saveRecord(path: string, body?: object) {
+    const stored = latest ?? item;
     try {
-      await api(path + "?version=" + (latest ?? item!).version, remove ? "DELETE" : "PUT", body);
+      if (stored) await api(path + "?version=" + stored.version, remove ? "DELETE" : "PUT", body);
+      else await api(path.slice(0, path.lastIndexOf("/")) + "?id=" + newId, "POST", body);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 409)) throw error;
       setOutdated(error.message);
@@ -159,7 +161,7 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
                 selected +
                 "/" +
                 kind +
-                (item ? "/" + item.id : "");
+                "/" + (item?.id ?? newId);
             if (remove) {
               if (isCustomer) {
                 if (preview.data) await saveCustomer(path, preview.data.version);
@@ -196,7 +198,7 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
               };
             }
             if (isCustomer && customer) return saveCustomer(path, customer.version, body);
-            if (item) return saveRecord(path, body);
+            if (!isCustomer) return saveRecord(path, body);
             await api(path + "?id=" + newId, "POST", body);
             done();
           });

@@ -25,7 +25,7 @@ async function setup(t: TestContext) {
     const credentials = { email, password: 'synthetic-test-password' };
     await existingAccount(db, credentials);
     const { token } = (await app.inject({ method: 'POST', url: '/auth/login', payload: credentials })).json();
-    return async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, payload?: object, status = 200) => {
+    return async (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, payload?: object, status = 200) => {
       const response = await app.inject({ method, url: '/api/' + path, payload, headers: { authorization: 'Bearer ' + token } });
       assert.equal(response.statusCode, status, method + ' ' + path + ' ' + response.body);
       return response.body ? response.json() : undefined;
@@ -168,4 +168,33 @@ test('기간을 정하지 않은 일정은 다가올 일정부터 가까운 순�
     const from = encodeURIComponent(new Date(Date.now() - 60 * hour).toISOString());
     assert.deepEqual(await titles('?from=' + from), ['오래전', '방금 끝남', '진행 중', '곧 시작', '다음 달']);
   }
+});
+
+test('첫 저장의 응답이 끊긴 사이 다른 곳에서 고친 내용은 다시 저장해도 덮어쓰지 않는다', async t => {
+  const { owner } = await setup(t);
+  const customer = randomUUID();
+  const form = { name: '가상 고객', phone: '01000000001' };
+  await owner('POST', 'customers?id=' + customer, form, 201);
+  await owner('POST', 'customers?id=' + customer, form, 201);
+  const mine = 'customers/' + customer;
+  const { version } = await owner('GET', mine);
+  await owner('PUT', mine + '?version=' + version, { name: '가상 고객', phone: '01000000002' });
+  await owner('POST', 'customers?id=' + customer, form, 409);
+  assert.equal((await owner('GET', mine)).phone, '01000000002');
+
+  for (const [kind, [first, second]] of Object.entries(records)) {
+    const id = randomUUID(), item = `${mine}/${kind}/${id}`;
+    const created = await owner('POST', `${mine}/${kind}?id=${id}`, first, 201);
+    const changed = await owner('PUT', item + '?version=' + created.version, second);
+    assert.match((await owner('POST', `${mine}/${kind}?id=${id}`, first, 409)).error, /다른 곳에서/);
+    assert.deepEqual(await owner('GET', item), changed);
+    // The same content is already saved, so this repeat is not a conflict.
+    await owner('POST', `${mine}/${kind}?id=${id}`, second, 201);
+  }
+
+  const contract = randomUUID();
+  await owner('POST', `${mine}/contracts?id=${contract}`, { product: '가상 상품' }, 201);
+  await owner('PATCH', `${mine}/contracts/${contract}`, { expiresOn: '2027-01-01' });
+  await owner('POST', `${mine}/contracts?id=${contract}`, { product: '가상 상품' }, 409);
+  assert.equal((await owner('GET', mine + '/messaging')).contracts[0].expiresOn, '2027-01-01');
 });
