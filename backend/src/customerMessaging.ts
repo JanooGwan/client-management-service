@@ -80,6 +80,8 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
     const { customerId } = customerParams.parse(req.params);
     return found((await pool.query(`
       SELECT c.consent_version AS version,
+             EXISTS (SELECT FROM blocked_numbers b
+               WHERE b.account_id=c.account_id AND b.number=normalize_kr_mobile(c.phone)) AS blocked,
              json_build_object('status', c.marketing_consent, 'method', c.marketing_consent_method,
                'confirmed_at', c.marketing_consent_confirmed_at) AS consent,
              COALESCE((

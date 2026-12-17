@@ -18,6 +18,7 @@ interface Batch {
   product: string | null;
   groupName: string | null;
   targetCount: number;
+  pending: number;
   accepted: number;
   failed: number;
   uncertain: number;
@@ -37,6 +38,7 @@ function Counts({ batch }: { batch: Batch }) {
     <span>
       대상 {batch.targetCount} · 접수 {batch.accepted} · 실패 {batch.failed} ·
       확인 필요 {batch.uncertain} · 제외 {batch.skipped}
+      {batch.pending > 0 && ` · 발송 중 ${batch.pending}`}
     </span>
   );
 }
@@ -85,6 +87,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
   useLeaveWarning(!!(bodies.notice.trim() || bodies.promotion.trim()));
   const [count, setCount] = useState<number | null>(null);
   const [last, setLast] = useState<Batch | null>(null);
+  const [progress, setProgress] = useState<Batch>();
   const action = useAction();
   const audience = {
     purpose,
@@ -109,10 +112,15 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
       const key = await pendingKey(payload);
       const requestId = sessionStorage.getItem(key) ?? crypto.randomUUID();
       sessionStorage.setItem(key, requestId);
-      const result = await api<Batch>("/api/messaging/send", "POST", {
-        ...payload,
-        requestId,
-      }, 0);
+      // Repeating the same request only reads its state, so it never sends a second message.
+      const request = () => api<Batch>("/api/messaging/send", "POST", { ...payload, requestId }, 0);
+      let result = await request();
+      while (result.pending) {
+        setProgress(result);
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        result = await request();
+      }
+      setProgress(undefined);
       sessionStorage.removeItem(key);
       setLast(result);
       setCount(null);
@@ -211,6 +219,7 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
             {purpose === "promotion" && (
               <p>광고 문자는 한국 시간으로 08:00~20:59에만 보낼 수 있습니다.</p>
             )}
+            {progress && <p role="status">{progress.targetCount}건 중 {progress.targetCount - progress.pending}건을 처리했어요. 나머지도 이어서 보내고 있어요.</p>}
             {action.error && <p role="alert">{action.error}</p>}
             <div className="row-actions">
               <button onClick={() => setCount(null)} disabled={action.busy}>

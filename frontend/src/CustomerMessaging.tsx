@@ -15,7 +15,7 @@ type Consent = {
   confirmed_at: string | null;
 };
 type Contract = { id: string; product: string; expiresOn: string | null; status: "active" | "cancelled" };
-type CustomerSettings = { version: string; consent: Consent; contracts: Contract[] };
+type CustomerSettings = { version: string; blocked: boolean; consent: Consent; contracts: Contract[] };
 type Editor =
   | { kind: "consent"; phone: string | null; version: string }
   | { kind: "product" }
@@ -260,6 +260,9 @@ export default function CustomerMessaging({
             동의 기록
           </button>
         </div>
+        {data.blocked && data.consent.status !== "opted_out" && (
+          <p>광고 수신을 거부한 기록이 있는 번호예요. 광고 문자를 보내지 않아요. 새로 동의를 받았다면 동의 기록에 남겨 주세요.</p>
+        )}
         <dl className="consent-details">
           <div>
             <dt>수신 상태</dt>

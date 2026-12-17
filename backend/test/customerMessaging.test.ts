@@ -64,7 +64,7 @@ test('고객별 계약, 수신 동의, 선택 연락처 가져오기', async t =
   await t.test('기존 고객의 초기값과 동의·철회·미확인 기록', async () => {
     const { version, ...settings } = await request('GET', path + '/messaging', 200, owner);
     assert.ok(version);
-    assert.deepEqual(settings, { contracts: [], consent: unknown });
+    assert.deepEqual(settings, { blocked: false, contracts: [], consent: unknown });
     const consentPath = () => consentUrl(path);
     const consent = { status: 'consented', method: '가상 신청서' };
     await request('PUT', await consentPath(), 400, owner, { status: 'consented', method: '   ' });
