@@ -10,7 +10,7 @@ type Props = { showBrief: boolean; toggle: (visible: boolean) => void; customer:
 
 export default function Timeline({ customer, version, refresh, edit, showBrief, toggle }: Props) {
   const [page, setPage] = useState(0);
-  const { data, error } = useRead<Entry[]>(paged(`/api/customers/${customer.id}/timeline`, page), version);
+  const { data, error, loading } = useRead<Entry[]>(paged(`/api/customers/${customer.id}/timeline`, page), version, true);
   return (
     <section className="timeline">
       <div className="section-head">
@@ -32,7 +32,7 @@ export default function Timeline({ customer, version, refresh, edit, showBrief, 
                 <small>{dateTime(item.moment)}{item.ends_at && " – " + dateTime(item.ends_at)}</small>
                 <p>{item.body || item.title}</p>
               </div>
-              <button className="icon" aria-label={labels[item.kind] + " 수정"}
+              <button className="icon" disabled={loading} aria-label={labels[item.kind] + " 수정"}
                 onClick={() => edit({ kind: item.kind, customer, item })}><Pencil size={16} /></button>
             </li>
           ))}

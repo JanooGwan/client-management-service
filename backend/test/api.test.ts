@@ -119,12 +119,14 @@ test('PostgreSQL API 통합 검증', async t => {
       await request('PUT', item, 404, other, body);
       await request('DELETE', item, 404, other);
       const update = resource === 'tasks' ? { ...body, completed: true } : body;
-      await request('PUT', item, 200, owner, update);
+      let { version } = await request('PUT', item + '?version=' + record.version, 200, owner, update);
       if (resource === 'tasks') {
         assert.equal((await request('GET', item, 200, owner)).completed, true);
-        assert.equal((await request('PUT', item, 200, owner, task)).completed, false);
+        const reopened = await request('PUT', item + '?version=' + version, 200, owner, task);
+        assert.equal(reopened.completed, false);
+        version = reopened.version;
       }
-      await request('DELETE', item, 204, owner);
+      await request('DELETE', item + '?version=' + version, 204, owner);
       await request('GET', item, 404, owner);
       await request('POST', collection, 201, owner, body);
     });

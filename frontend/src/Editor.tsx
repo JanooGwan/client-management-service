@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   api,
   ApiError,
+  dateTime,
   labels,
   localInput,
   paged,
@@ -102,6 +103,9 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
   const [newId] = useState(() => crypto.randomUUID());
   const [attempt, retry] = useState(0);
   const [conflict, setConflict] = useState(false);
+  // Set when someone changed this record first. Saving again then replaces that version on purpose.
+  const [latest, setLatest] = useState<RecordItem>();
+  const [outdated, setOutdated] = useState("");
   const preview = useRead<Record<Kind, number> & { name: string; version: string }>(
     remove && isCustomer && customer
       ? "/api/customers/" + customer.id + "/deletion-preview"
@@ -112,7 +116,18 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
   function dismiss() {
     if (action.busy) return;
     close();
-    if (conflict) refreshCustomer();
+    if (conflict || latest) refreshCustomer();
+  }
+  async function saveRecord(path: string, body?: object) {
+    try {
+      await api(path + "?version=" + (latest ?? item!).version, remove ? "DELETE" : "PUT", body);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 409)) throw error;
+      setOutdated(error.message);
+      setLatest(await api<RecordItem>(path));
+      return;
+    }
+    done();
   }
   async function saveCustomer(path: string, version: string, body?: object) {
     try {
@@ -150,9 +165,7 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
                 if (preview.data) await saveCustomer(path, preview.data.version);
                 return;
               }
-              await api(path, "DELETE");
-              done();
-              return;
+              return saveRecord(path);
             }
             let body: object;
             if (isCustomer)
@@ -172,7 +185,7 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
             else if (kind === "tasks")
               body = {
                 title: str("title"),
-                completed: item?.completed ?? false,
+                completed: (latest ?? item)?.completed ?? false,
               };
             else {
               if (!selected) throw new Error("고객을 선택하세요.");
@@ -183,17 +196,27 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
               };
             }
             if (isCustomer && customer) return saveCustomer(path, customer.version, body);
-            if (existing) await api(path, "PUT", body);
-            else await api(path + "?id=" + newId, "POST", body);
+            if (item) return saveRecord(path, body);
+            await api(path + "?id=" + newId, "POST", body);
             done();
           });
         }}
       >
+        {latest && (
+          <section className="latest-record" aria-labelledby="latest-record">
+            <p role="alert">{outdated}</p>
+            <h3 id="latest-record">지금 저장된 내용</h3>
+            {latest.consulted_at && <small>{dateTime(latest.consulted_at)}</small>}
+            {latest.starts_at && <small>{dateTime(latest.starts_at)} – {dateTime(latest.ends_at!)}</small>}
+            {kind === "tasks" && <small>{latest.completed ? "완료" : "미완료"}</small>}
+            <p className="latest-text">{latest.body ?? latest.title}</p>
+          </section>
+        )}
         {remove ? (
           !conflict && <>
             <p>
               <strong>
-                {customer && isCustomer ? preview.data?.name ?? customer.name : item?.title || name}
+                {customer && isCustomer ? preview.data?.name ?? customer.name : (latest ?? item)?.title || name}
               </strong>{" "}
               삭제할까요? 삭제하면 되돌릴 수 없습니다.
             </p>
@@ -250,6 +273,7 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
                   <input
                     type="datetime-local"
                     name="consulted_at"
+                    max="9999-12-31T23:59"
                     required
                     defaultValue={localInput(item?.consulted_at)}
                   />
@@ -284,6 +308,7 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
                   시작 일시
                   <input
                     type="datetime-local"
+                    max="9999-12-31T23:59"
                     required
                     value={start}
                     onChange={(e) => setStart(e.target.value)}
@@ -294,6 +319,7 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
                   <input
                     type="datetime-local"
                     required
+                    max="9999-12-31T23:59"
                     min={start}
                     value={end}
                     onChange={(e) => setEnd(e.target.value)}
@@ -317,7 +343,7 @@ export default function Editor({ edit, close, done, refreshCustomer }: Props) {
                 Boolean(remove && isCustomer && !preview.data)
               }
             >
-              {action.busy ? "처리 중…" : remove ? "삭제" : "저장"}
+              {action.busy ? "처리 중…" : remove ? "삭제" : latest ? "내 내용으로 저장" : "저장"}
             </button>
           )}
         </div>

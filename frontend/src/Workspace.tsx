@@ -1,6 +1,6 @@
 import { LabelManager } from "./Labels";
 import DirectoryFilters, { type Filters } from "./DirectoryFilters";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -17,8 +17,10 @@ import {
 } from "lucide-react";
 import {
   api,
+  ApiError,
   inDemo,
   dateTime,
+  dayStart,
   labels,
   LIMIT,
   localInput,
@@ -195,20 +197,20 @@ function Records({
     [to, setTo] = useState("");
   const action = useAction();
   const params = new URLSearchParams();
-  if (from) params.set("from", new Date(from + "T00:00:00").toISOString());
-  if (to) {
-    const d = new Date(to + "T00:00:00");
-    d.setDate(d.getDate() + 1);
-    params.set("to", d.toISOString());
-  }
+  const first = dayStart(from), last = dayStart(to, 1);
+  if (first) params.set("from", first);
+  if (last) params.set("to", last);
   const path = customer
     ? "/api/customers/" + customer.id + "/" + kind
     : "/api/events?" + params;
   const [showAll, setShowAll] = useState(false);
   const single = customer && kind === "events" && !showAll && selected;
-  const result = useRead<RecordItem[] | RecordItem>(single ? path + "/" + single : paged(path, page), version);
-  const {error} = result;
+  const result = useRead<RecordItem[] | RecordItem>(single ? path + "/" + single : paged(path, page), version, true);
+  const {error, loading} = result;
   const data = result.data && (Array.isArray(result.data) ? result.data : [result.data]);
+  // Without a start date the server lists upcoming events first, then past ones.
+  const past = kind === "events" && !first && !single
+    ? data?.findIndex(item => new Date(item.ends_at!).getTime() < Date.now()) : -1;
   const hasPeriod = Boolean(from || to);
   const firstEmptyCalendar = !customer && page === 0 && !hasPeriod && data?.length === 0;
   function resetPeriod() {
@@ -233,7 +235,7 @@ function Records({
                 시작 날짜
                 <input
                   type="date"
-                  max={to || undefined}
+                  max={to || "9999-12-31"}
                   value={from}
                   onChange={(e) => {
                     setFrom(e.target.value);
@@ -246,6 +248,7 @@ function Records({
                 <input
                   type="date"
                   min={from || undefined}
+                  max="9999-12-31"
                   value={to}
                   onChange={(e) => {
                     setTo(e.target.value);
@@ -293,12 +296,14 @@ function Records({
             : emptyRecords[kind]}
         </Empty>
       ) : (
-        data.slice(0, LIMIT).map((item) => (
-          <article className="record" key={item.id}>
+        data.slice(0, LIMIT).map((item, index) => (
+          <Fragment key={item.id}>
+          {index === past && <h3 className="past-heading">지난 일정</h3>}
+          <article className="record">
             {kind === "tasks" ? (
               <button
                 className={"tick " + (item.completed ? "checked" : "")}
-                disabled={action.busy}
+                disabled={action.busy || loading}
                 aria-label={
                   item.title +
                   (item.completed ? " 미완료로 변경" : " 완료로 변경")
@@ -306,10 +311,15 @@ function Records({
                 aria-pressed={item.completed}
                 onClick={() =>
                   void action.run(async () => {
-                    await api(path + "/" + item.id, "PUT", {
-                      title: item.title,
-                      completed: !item.completed,
-                    });
+                    try {
+                      await api(path + "/" + item.id + "?version=" + item.version, "PUT", {
+                        title: item.title,
+                        completed: !item.completed,
+                      });
+                    } catch (error) {
+                      if (error instanceof ApiError && error.status === 409) refresh();
+                      throw error;
+                    }
                     refresh();
                   })
                 }
@@ -343,6 +353,7 @@ function Records({
             </div>
             <button
               className="icon"
+              disabled={loading}
               aria-label={labels[kind] + " 수정"}
               onClick={() => edit({ kind, customer, item })}
             >
@@ -350,12 +361,14 @@ function Records({
             </button>
             <button
               className="icon"
+              disabled={loading}
               aria-label={labels[kind] + " 삭제"}
               onClick={() => edit({ kind, customer, item, remove: true })}
             >
               <Trash2 size={16} />
             </button>
           </article>
+          </Fragment>
         ))
       )}
       <Pages
@@ -375,6 +388,7 @@ function Detail({
   const { data: customer, error } = useRead<CustomerDetail>(
     "/api/customers/" + encodeURIComponent(id),
     common.version,
+    true,
   );
   const [showBrief, toggleBrief] = useState(false);
   const [kind, setKind] = useState<Kind | "messaging" | "timeline">(focus?.kind === "contract" ? "messaging" : focus?.kind === "event" ? "events" : "tasks");
@@ -413,7 +427,7 @@ function Detail({
             </div>
             <details className="profile-more">
               <summary>더보기</summary>
-              <div>
+              <div onClick={e => { e.currentTarget.closest("details")!.open = false; }}>
                 <button onClick={() => common.edit({ kind: "customer", customer })}>
                   <Pencil size={15} /> 정보 수정
                 </button>

@@ -9,6 +9,7 @@ export interface Customer {
 export type CustomerDetail = Customer & { version: string };
 export interface RecordItem {
   id: string;
+  version: string;
   customer_id: string;
   customer_name?: string;
   title?: string;
@@ -176,18 +177,20 @@ async function request<T>(
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
+/** With keep, a refresh of the same path leaves the previous data on screen until the new one arrives. */
 export function useRead<T>(
   path: string | null,
   version = 0,
-): { data?: T; error?: string } {
+  keep = false,
+): { data?: T; error?: string; loading?: boolean } {
   const key = version + " " + path;
-  const [result, set] = useState<{ key: string; data?: T; error?: string }>();
+  const [result, set] = useState<{ key: string; path?: string; data?: T; error?: string }>();
   useEffect(() => {
     if (!path) return;
     let active = true;
     api<T>(path)
       .then((data) => {
-        if (active) set({ key, data });
+        if (active) set({ key, path, data });
       })
       .catch((e) => {
         if (active) set({ key, error: e.message });
@@ -196,7 +199,8 @@ export function useRead<T>(
       active = false;
     };
   }, [path, key]);
-  return result?.key === key ? result : {};
+  if (result?.key === key) return result;
+  return keep && result?.data !== undefined && result.path === path ? { data: result.data, loading: true } : {};
 }
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("ko-KR", {
@@ -211,6 +215,13 @@ export function localInput(iso?: string) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 16);
+}
+/** Start of the day, optionally some days later. Half-typed dates give undefined. */
+export function dayStart(date: string, later = 0) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(date)) return undefined;
+  const start = new Date(date + "T00:00:00");
+  start.setDate(start.getDate() + later);
+  return start.getFullYear() > 9999 ? undefined : start.toISOString();
 }
 export const LIMIT = 20;
 export function paged(path: string, page: number) {
