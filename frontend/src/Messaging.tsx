@@ -2,7 +2,7 @@ import { GroupSelect, type Label } from "./Labels";
 import { Info, Phone, UsersRound } from "lucide-react";
 import MessageField, { MessageExample } from "./MessageField";
 import { useState, useSyncExternalStore } from "react";
-import { api, current, inDemo, dateTime, LIMIT, paged, useRead } from "./data";
+import { api, ApiError, current, inDemo, dateTime, LIMIT, paged, useRead } from "./data";
 import { Modal, Pages, Status, useAction } from "./ui";
 import { useLeaveWarning } from "./unsaved";
 import MonthlyMessages from "./MonthlyMessages";
@@ -41,6 +41,26 @@ function Counts({ batch }: { batch: Batch }) {
       {batch.pending > 0 && ` · 발송 중 ${batch.pending}`}
     </span>
   );
+}
+
+/** Waits for a send that the server is still finishing. It only reads, and stops when the login changes. */
+async function follow(first: Batch, requestId: string, show: (batch: Batch) => void) {
+  const owner = current()?.email;
+  let batch = first;
+  for (let failures = 0; batch.pending;) {
+    show(batch);
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    if (current()?.email !== owner) return undefined;
+    try {
+      batch = await api<Batch>("/api/messaging/send/" + requestId);
+      failures = 0;
+    } catch (error) {
+      // The server may be restarting. It continues the send by itself, so keep looking for a while.
+      if (error instanceof ApiError && error.status < 500 && error.status !== 429) throw error;
+      if (++failures >= 60) throw new Error("발송 상태를 확인하지 못했어요. 다시 보내지 말고 잠시 후 ‘발송 결과’에서 확인해 주세요.");
+    }
+  }
+  return batch;
 }
 
 async function pendingKey(payload: object) {
@@ -108,19 +128,18 @@ function Compose({ sender, onSent }: { sender: Sender; onSent: () => void }) {
     });
   const send = () =>
     action.run(async () => {
+      const owner = current()?.email;
+      setProgress(undefined);
       const payload = { ...audience, body: body.trim() };
       const key = await pendingKey(payload);
       const requestId = sessionStorage.getItem(key) ?? crypto.randomUUID();
       sessionStorage.setItem(key, requestId);
-      // Repeating the same request only reads its state, so it never sends a second message.
-      const request = () => api<Batch>("/api/messaging/send", "POST", { ...payload, requestId }, 0);
-      let result = await request();
-      while (result.pending) {
-        setProgress(result);
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        result = await request();
-      }
+      // After a lost response, the same id returns the saved send instead of starting another.
+      const sent = await api<Batch>("/api/messaging/send", "POST", { ...payload, requestId }, 0);
+      if (current()?.email !== owner) return;
+      const result = await follow(sent, requestId, setProgress);
       setProgress(undefined);
+      if (!result) return;
       sessionStorage.removeItem(key);
       setLast(result);
       setCount(null);

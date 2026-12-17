@@ -124,6 +124,49 @@ test('한 시간이 지난 발송은 이어서 보내지 않고 제외로 끝낸
   assert.deepEqual(sent, numbers.slice(0, 1));
 });
 
+test('이어서 보내는 도중에 한 시간이 지나면 남은 번호에는 보내지 않는다', async t => {
+  const { db, sent, transport, owner, numbers, holdAt } = await setup(t);
+  const stuck = holdAt(numbers[0]);
+  const message = notice();
+  const first = owner.api('POST', 'messaging/send', message);
+  await stuck.waiting;
+  await db.query(expire + ", created_at=now()-interval '59 minutes'");
+  const resumed = holdAt(numbers[1]);
+  const second = resumeCampaigns(db, transport);
+  await resumed.waiting;
+  await db.query("UPDATE message_campaigns SET created_at=now()-interval '61 minutes'");
+  resumed.release();
+  await second;
+  stuck.release();
+  await first;
+  assert.deepEqual(sent, numbers.slice(0, 2));
+  const result = await owner.api('POST', 'messaging/send', message);
+  assert.deepEqual([result.accepted, result.pending, result.skipped], [2, 0, 2]);
+});
+
+test('발송 상태 조회는 새 발송을 만들지 않고 다른 계정의 발송을 보여 주지 않는다', async t => {
+  const { owner, book, sent, numbers } = await setup(t, 1);
+  const other = await book('other@example.invalid', '01000009002');
+  await other.customer('01000000009');
+  const message = notice();
+  const path = 'messaging/send/' + message.requestId;
+  await owner.api('GET', path, undefined, 404);
+  await owner.api('POST', 'messaging/send', message);
+  const result = await owner.api('GET', path);
+  assert.deepEqual([result.accepted, result.pending], [1, 0]);
+  await other.api('GET', path, undefined, 404);
+  assert.deepEqual(sent, numbers);
+});
+
+test('저장할 수 없는 글자가 든 문구와 상품명은 서버 오류 없이 거절한다', async t => {
+  const { owner, sent } = await setup(t, 1);
+  for (const broken of ['가상\u0000', '가상\ud83d']) {
+    await owner.api('POST', 'messaging/send', { ...notice(), body: broken }, 400);
+    await owner.api('POST', 'messaging/send', { ...notice(), product: broken }, 400);
+  }
+  assert.deepEqual(sent, []);
+});
+
 test('서버를 종료하면 보내던 번호까지만 보내고 다음 서버가 바로 이어받는다', async t => {
   const { db, sent, transport, owner, numbers, holdAt, close } = await setup(t);
   const stuck = holdAt(numbers[1]);
@@ -175,6 +218,7 @@ test('월간 발송이 중간에 멈춰도 남은 번호를 보낸 뒤 결과를
   assert.deepEqual(sent, numbers.slice(0, 2));
 
   await db.query(expire);
+  await resumeCampaigns(db, transport, () => at.now);
   await runMonthlyWorker(db, transport, () => at.now);
   assert.deepEqual(sent, numbers);
   assert.equal(await state(), 'review');
@@ -240,6 +284,30 @@ test('수신거부한 번호는 고객을 지우거나 번호를 바꿔도 새�
   assert.equal(await count(), 1);
   await owner.record(sharing, 'consented');
   assert.equal(await count(), 2);
+});
+
+test('같은 방법으로 다시 동의를 기록해도 번호의 수신거부가 풀리고 예전 거부 기록을 지워도 되살아나지 않는다', async t => {
+  const { owner } = await setup(t, 0);
+  const number = '01000000001';
+  const count = async () => (await owner.api('POST', 'messaging/preview', { purpose: 'promotion' })).count;
+  const remove = async (id: string) => {
+    const { version } = await owner.api('GET', `customers/${id}/deletion-preview`);
+    await owner.api('DELETE', `customers/${id}?version=${version}`);
+  };
+  const consenting = await owner.customer(number, 'consented');
+  await remove(await owner.customer(number, 'opted_out'));
+  assert.equal(await count(), 0);
+  await owner.record(consenting, 'consented');
+  assert.equal(await count(), 1);
+
+  const refused = await owner.customer(number, 'opted_out');
+  await owner.record(consenting, 'consented');
+  // The refusing customer still shares the number.
+  assert.equal(await count(), 0);
+  const { version } = await owner.api('GET', 'customers/' + refused);
+  await owner.api('PUT', `customers/${refused}?version=${version}`, { name: '이름만 변경', phone: number });
+  await remove(refused);
+  assert.equal(await count(), 1);
 });
 
 test('합친 고객의 예전 동의 기록은 나중에 남긴 번호의 수신거부를 풀지 않는다', async t => {

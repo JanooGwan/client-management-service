@@ -20,39 +20,48 @@ CREATE TABLE blocked_numbers (
   PRIMARY KEY (account_id, number)
 );
 
-INSERT INTO blocked_numbers(account_id, number)
-  SELECT DISTINCT account_id, normalize_kr_mobile(phone) FROM customers
-  WHERE marketing_consent='opted_out' AND normalize_kr_mobile(phone) IS NOT NULL;
+-- created_at is when the refusal was confirmed, so a later consent on the same number wins.
+INSERT INTO blocked_numbers(account_id, number, created_at)
+  SELECT account_id, normalize_kr_mobile(phone), max(marketing_consent_confirmed_at) FROM customers
+  WHERE marketing_consent='opted_out' AND normalize_kr_mobile(phone) IS NOT NULL
+  GROUP BY 1, 2;
+DELETE FROM blocked_numbers b USING customers c
+  WHERE c.account_id=b.account_id AND normalize_kr_mobile(c.phone)=b.number
+    AND c.marketing_consent='consented' AND c.marketing_consent_confirmed_at > b.created_at;
+
+-- The account row is already gone when its customers are deleted with it.
+CREATE FUNCTION block_number(owner uuid, refused text, confirmed timestamptz) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO blocked_numbers(account_id, number, created_at)
+    SELECT id, refused, confirmed FROM accounts
+    WHERE id=owner AND refused IS NOT NULL AND NOT EXISTS (
+      SELECT FROM customers WHERE account_id=owner AND normalize_kr_mobile(phone)=refused
+        AND marketing_consent='consented' AND marketing_consent_confirmed_at > confirmed)
+    ON CONFLICT (account_id, number) DO UPDATE
+      SET created_at=greatest(blocked_numbers.created_at, excluded.created_at);
+$$;
 
 CREATE FUNCTION remember_refusal() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   old_number text;
   new_number text;
-  refused text[] := '{}';
 BEGIN
   IF TG_OP <> 'INSERT' THEN old_number := normalize_kr_mobile(OLD.phone); END IF;
   IF TG_OP <> 'DELETE' THEN new_number := normalize_kr_mobile(NEW.phone); END IF;
 
   IF TG_OP <> 'INSERT' THEN
     IF OLD.marketing_consent='opted_out' AND old_number IS DISTINCT FROM new_number THEN
-      refused := refused || old_number;
+      PERFORM block_number(OLD.account_id, old_number, OLD.marketing_consent_confirmed_at);
     END IF;
   END IF;
   IF TG_OP <> 'DELETE' THEN
     IF NEW.marketing_consent='opted_out' THEN
-      refused := refused || new_number;
+      PERFORM block_number(NEW.account_id, new_number, NEW.marketing_consent_confirmed_at);
     ELSIF NEW.marketing_consent='consented' THEN
       -- Only a consent confirmed after the refusal lifts it. Merging may copy an older one.
       DELETE FROM blocked_numbers WHERE account_id=NEW.account_id AND number=new_number
         AND created_at < NEW.marketing_consent_confirmed_at;
     END IF;
   END IF;
-
-  -- The account row is already gone when its customers are deleted with it.
-  INSERT INTO blocked_numbers(account_id, number)
-    SELECT a.id, n FROM unnest(refused) n, accounts a
-    WHERE n IS NOT NULL AND a.id = CASE WHEN TG_OP='DELETE' THEN OLD.account_id ELSE NEW.account_id END
-    ON CONFLICT (account_id, number) DO UPDATE SET created_at=excluded.created_at;
   RETURN NULL;
 END;
 $$;

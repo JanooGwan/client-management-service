@@ -5,11 +5,13 @@ import { z } from 'zod';
 import { page } from './customers.ts';
 import { logError } from './log.ts';
 
+// PostgreSQL cannot keep these characters as JSON, and its error would quote the message.
+const storable = (text: string) => !/\0|[\uD800-\uDFFF]/u.test(text);
 export const campaignAudience = z.strictObject({
   purpose: z.enum(['notice', 'promotion']),
-  product: z.string().trim().min(1).max(160).optional()
+  product: z.string().trim().min(1).max(160).refine(storable).optional()
 });
-export const campaignBody = z.string().trim().min(1).max(1000);
+export const campaignBody = z.string().trim().min(1).max(1000).refine(storable);
 const directAudience = campaignAudience.extend({ groupId: z.uuid().optional() });
 const campaignInput = directAudience.extend({ body: campaignBody, requestId: z.uuid() });
 type Audience = z.infer<typeof directAudience>;
@@ -205,7 +207,7 @@ export async function getCampaign(db: Db, accountId: string, requestId: string):
 }
 
 type Job = { input: Campaign; sender: Sender; scheduleId?: string };
-type Claim = { id: string; lease: string; accountId: string; source: Source };
+type Claim = { id: string; lease: string; accountId: string; source: Source; resumed?: boolean };
 // Longer than one recipient can take: two queries and a provider call limited to 10 seconds.
 const leaseTime = "interval '60 seconds'";
 
@@ -258,16 +260,17 @@ async function claimCampaign(pool: pg.Pool, accountId: string, input: Campaign, 
 }
 
 type Attempt = { ordinal: number; number: string };
-/** Moves a waiting recipient on, but only while this server still holds the campaign. */
+/** Moves a waiting recipient on and returns its state, but only while this server still holds the campaign. */
 async function advance(pool: pg.Pool, claim: Claim, ordinal: number, outcome: 'sending' | 'skipped') {
-  const { rowCount } = await pool.query(`
+  const { rows } = await pool.query<{ outcome: string }>(`
     WITH held AS (
-      UPDATE message_campaigns SET leased_until=now()+${leaseTime} WHERE id=$1 AND lease=$2 AND job IS NOT NULL RETURNING id
+      UPDATE message_campaigns SET leased_until=now()+${leaseTime} WHERE id=$1 AND lease=$2 AND job IS NOT NULL
+      RETURNING id, CASE WHEN $5 AND created_at <= now() - interval '1 hour' THEN 'skipped' ELSE $4 END AS next
     )
-    UPDATE message_attempts a SET outcome=$4, number=CASE WHEN $4='sending' THEN number END
-    FROM held WHERE a.campaign_id=held.id AND a.ordinal=$3 AND a.outcome='pending'`,
-    [claim.id, claim.lease, ordinal, outcome]);
-  return !!rowCount;
+    UPDATE message_attempts a SET outcome=held.next, number=CASE WHEN held.next='sending' THEN number END
+    FROM held WHERE a.campaign_id=held.id AND a.ordinal=$3 AND a.outcome='pending' RETURNING a.outcome`,
+    [claim.id, claim.lease, ordinal, outcome, !!claim.resumed]);
+  return rows[0]?.outcome;
 }
 
 async function deliver(pool: pg.Pool, claim: Claim, transport: SmsTransport, now: () => Date, stopped: Stopped) {
@@ -301,8 +304,9 @@ async function deliver(pool: pg.Pool, claim: Claim, transport: SmsTransport, now
         if (!(error instanceof DispatchError)) throw error;
       }
     }
-    if (!await advance(pool, claim, ordinal, content ? 'sending' : 'skipped')) return;
-    if (!content) continue;
+    const state = await advance(pool, claim, ordinal, content ? 'sending' : 'skipped');
+    if (!state) return;
+    if (!content || state === 'skipped') continue;
 
     let outcome: Outcome = 'uncertain';
     let providerId: string | undefined;
@@ -337,22 +341,22 @@ export async function sendCampaign(pool: pg.Pool, accountId: string, input: Camp
 // the provider may already have accepted it. After an hour the rest is dropped instead of arriving late.
 export async function resumeCampaigns(pool: pg.Pool, transport: SmsTransport | null = configuredTransport(),
   now = () => new Date(), stopped: Stopped = () => false) {
-  const abandoned = await pool.query<{ id: string; expired: boolean }>(`
-    SELECT id, created_at <= now() - interval '1 hour' AS expired FROM message_campaigns
-    WHERE job IS NOT NULL AND leased_until <= now() ORDER BY created_at, id`);
-  for (const { id, expired } of abandoned.rows) {
+  const expired = "created_at <= now() - interval '1 hour'";
+  const abandoned = await pool.query<{ id: string }>(`
+    SELECT id FROM message_campaigns
+    WHERE job IS NOT NULL AND leased_until <= now() AND ($1 OR ${expired}) ORDER BY created_at, id`, [!!transport]);
+  for (const { id } of abandoned.rows) {
     if (stopped()) return;
-    if (!transport && !expired) continue;
     try {
       const lease = randomUUID();
-      const { rows: [taken] } = await pool.query<{ accountId: string; source: Source }>(`
+      const { rows: [taken] } = await pool.query<{ accountId: string; source: Source; expired: boolean }>(`
         UPDATE message_campaigns SET lease=$2, leased_until=now()+${leaseTime}
-        WHERE id=$1 AND job IS NOT NULL AND leased_until <= now() RETURNING account_id AS "accountId", source`, [id, lease]);
+        WHERE id=$1 AND job IS NOT NULL AND leased_until <= now() RETURNING account_id AS "accountId", source, ${expired} AS expired`, [id, lease]);
       if (!taken) continue;
       await pool.query(`UPDATE message_attempts SET number=NULL, outcome=CASE outcome WHEN 'sending' THEN 'uncertain' ELSE 'skipped' END
-        WHERE campaign_id=$1 AND (outcome='sending' OR ($2 AND outcome='pending'))`, [id, expired]);
+        WHERE campaign_id=$1 AND (outcome='sending' OR ($2 AND outcome='pending'))`, [id, taken.expired]);
       // With nothing left to send, this only closes the campaign.
-      await deliver(pool, { id, lease, ...taken }, transport ?? { send: async () => 'failed' }, now, stopped);
+      await deliver(pool, { id, lease, accountId: taken.accountId, source: taken.source, resumed: true }, transport ?? { send: async () => 'failed' }, now, stopped);
     } catch (error) {
       logError('중단된 문자 발송을 이어서 처리하지 못했습니다.', error, { campaign: id });
     }
@@ -390,6 +394,11 @@ export function dispatchRoutes(app: FastifyInstance, pool: pg.Pool, transport = 
   });
   app.post('/messaging/send', req => sendCampaign(pool, req.accountId, campaignInput.parse(req.body), 'manual', transport,
     undefined, undefined, stopped));
+  // Reading progress must never be able to start a campaign.
+  app.get('/messaging/send/:requestId', async (req, reply) => {
+    const { requestId } = z.object({ requestId: z.uuid() }).parse(req.params);
+    return await getCampaign(pool, req.accountId, requestId) ?? reply.code(404).send({ error: '발송 기록이 없습니다.' });
+  });
   app.get('/messaging/history', async req => {
     const { limit, offset } = page.parse(req.query);
     const { rows } = await pool.query(campaignResults + ' WHERE c.account_id=$1 GROUP BY c.id ORDER BY c.created_at DESC, c.id LIMIT $2 OFFSET $3',

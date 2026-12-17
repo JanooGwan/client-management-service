@@ -252,7 +252,6 @@ export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport |
   const month = kstMonth(at);
   // Use the database clock for irreversible expiry, never a simulated schedule clock.
   await pool.query('DELETE FROM accounts WHERE withdrawal_until <= now() AND demo_owner IS NULL');
-  await resumeCampaigns(pool, transport, now, stopped);
   const staleBefore = new Date(at.getTime() - claimTimeout);
   const stale = await pool.query(`SELECT o.account_id,o.schedule_id,o.month,o.request_id,o.approved_at,s.day,to_char(s.send_time,'HH24:MI') AS time,s.mode
     FROM monthly_occurrences o JOIN monthly_schedules s ON (s.account_id,s.id)=(o.account_id,o.schedule_id)
@@ -290,8 +289,13 @@ export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport |
 
 export function startMonthlyWorker(pool: pg.Pool, transport?: SmsTransport | null) {
   let pending: Promise<void> | undefined;
+  let resuming: Promise<void> | undefined;
   let stopping = false;
   const tick = () => {
+    // A long interrupted send must not hold back other accounts' schedules.
+    resuming ??= resumeCampaigns(pool, transport, clock, () => stopping)
+      .catch(error => logError('중단된 문자 발송을 확인할 수 없습니다.', error))
+      .finally(() => { resuming = undefined; });
     if (pending) return;
     pending = runMonthlyWorker(pool, transport, clock, () => stopping)
       .catch(error => logError('월간 문자 예약을 확인할 수 없습니다.', error))
@@ -300,5 +304,5 @@ export function startMonthlyWorker(pool: pg.Pool, transport?: SmsTransport | nul
   const timer = setInterval(tick, 30_000);
   timer.unref();
   tick();
-  return { async stop() { stopping = true; clearInterval(timer); await pending; } };
+  return { async stop() { stopping = true; clearInterval(timer); await Promise.all([pending, resuming]); } };
 }
