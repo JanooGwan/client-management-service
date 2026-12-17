@@ -651,6 +651,10 @@ dialog {
 dialog::backdrop {
   background: #24291f66;
 }
+/* The session has ended, so customer details must not show through. */
+dialog.relogin::backdrop {
+  background: #f7f5ef;
+}
 .modal-head {
   display: flex;
   align-items: center;

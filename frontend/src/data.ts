@@ -41,6 +41,7 @@ export function session(value: Session | null) {
   else sessionStorage.removeItem(key);
   window.dispatchEvent(new Event("folio-session"));
 }
+export const expiredEvent = "meetly-expired";
 const remembered = "meetly-remembered";
 export function markLogin(id?: string | null) {
   try {
@@ -70,7 +71,8 @@ async function renew(previous: Session | null, loginId: string) {
     });
     if (previous?.token !== current()?.token) return;
     if (response.status === 401) {
-      if (previous) session(null);
+      // Keep the screen and any unsaved input. api() asks for the password again.
+      if (previous) session({ ...previous, loginId: null });
       forgetLogin(loginId);
       return;
     }
@@ -142,9 +144,9 @@ export async function api<T>(
       res.status === 401 &&
       token &&
       current()?.token === token &&
-      !path.startsWith("/auth/login")
+      !path.startsWith("/auth/")
     )
-      session(null);
+      window.dispatchEvent(new Event(expiredEvent));
     const problem = await res.json().catch(() => ({}));
     throw new ApiError(
       res.status,

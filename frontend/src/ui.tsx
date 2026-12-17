@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -114,13 +114,17 @@ export function Empty({ children }: { children: ReactNode }) {
 export function Modal({
   title,
   close,
+  className,
   children,
 }: {
   title: string;
-  close: () => void;
+  /** Leave out when the dialog must be answered. */
+  close?: () => void;
+  className?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const el = ref.current!;
     el.showModal();
@@ -129,17 +133,20 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      className={className}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        close?.();
       }}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
     >
       <div className="modal-head">
-        <h2 id="dialog-title">{title}</h2>
-        <button className="icon" aria-label="닫기" onClick={close}>
-          <X size={20} />
-        </button>
+        <h2 id={titleId}>{title}</h2>
+        {close && (
+          <button className="icon" aria-label="닫기" onClick={close}>
+            <X size={20} />
+          </button>
+        )}
       </div>
       {children}
     </dialog>

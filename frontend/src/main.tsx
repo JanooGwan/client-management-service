@@ -7,7 +7,8 @@ import { CalendarDays, House, LogOut, MessageSquare, UsersRound, CircleUserRound
 import Auth from "./Auth";
 import Messaging from "./Messaging";
 import Workspace from "./Workspace";
-import { api, current, forgetLogin, restoreLogin, session, useRead } from "./data";
+import { api, ApiError, current, expiredEvent, forgetLogin, restoreLogin, session, useRead } from "./data";
+import Relogin from "./Relogin";
 import { Brand, useAction } from "./ui";
 import "./style.css";
 import "./workbench.css";
@@ -65,6 +66,7 @@ function App() {
   const [user, setUser] = useState(current),
     [route, setRoute] = useState(location.hash.slice(1) || "home");
   const [notice, setNotice] = useState("");
+  const [expired, setExpired] = useState<string>();
   function signOut(message = "") {
     forgetLogin(user?.loginId);
     setNotice(message);
@@ -72,7 +74,8 @@ function App() {
     location.hash = "home";
   }
   const profile = route === "profile" && user && !user.token.includes(".");
-  const screenKey = user?.loginId ? user.loginId + (user.token.split(".")[1] ?? "") : user?.token;
+  // Signing in again to the same book keeps the screen and its unsaved input.
+  const screenKey = user ? user.email + "." + (user.token.split(".")[1] ?? "") : undefined;
   const action = useAction();
   useEffect(() => {
     const sync = () => { const next = current(); if (next) setNotice(""); setUser(next); };
@@ -80,11 +83,14 @@ function App() {
       setRoute(currentRoute());
       window.scrollTo(0, 0);
     };
+    const lock = () => setExpired(current()?.token);
     window.addEventListener("folio-session", sync);
+    window.addEventListener(expiredEvent, lock);
     window.addEventListener("hashchange", move);
     move();
     return () => {
       window.removeEventListener("folio-session", sync);
+      window.removeEventListener(expiredEvent, lock);
       window.removeEventListener("hashchange", move);
     };
   }, []);
@@ -111,8 +117,15 @@ function App() {
               disabled={action.busy}
               onClick={() =>
                 void action.run(async () => {
-                  await api("/auth/logout", "POST");
-                  signOut();
+                  let message = "";
+                  try {
+                    await api("/auth/logout", "POST");
+                  } catch (error) {
+                    // This device must always sign out. An expired login is already gone on the server.
+                    if (!(error instanceof ApiError && error.status === 401))
+                      message = "이 기기에서 로그아웃했어요. 서버에는 로그인이 남아 있을 수 있어요. 연결되면 마이페이지에서 확인해 주세요.";
+                  }
+                  signOut(message);
                 })
               }
             >
@@ -166,6 +179,7 @@ function App() {
           <Auth initialNotice={notice} />
         </main>
       )}
+      {user && expired === user.token && <Relogin user={user} leave={() => signOut()} />}
       <footer>
         <Brand />
       </footer>
