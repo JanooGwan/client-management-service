@@ -24,11 +24,26 @@ sudo docker inspect --format '{{.Config.Image}}' meetly-prod-app-1
 curl -fsS https://meetly.r-e.kr/health
 ```
 
+### 배포 프로그램 갱신
+
+앱 이미지가 바뀌어도 VM의 배포 프로그램은 자동으로 바뀌지 않는다. `deploy/azure`가 바뀌면 VM에서 다시 설치한다. 처음 설치할 때 `--env-file`이나 `--container`를 썼다면 똑같이 붙인다.
+
+```bash
+systemctl is-enabled meetly-backup.timer
+git -C ~/meetly-deploy-setup pull
+sudo python3 ~/meetly-deploy-setup/deploy/azure/deploy.py install
+sudo grep -c meetly-backup.service /usr/local/lib/meetly-deploy/deploy.py
+```
+
+첫 명령이 `enabled`가 아니면 [백업부터 설치한다](#백업과-상태-검사-설치). 마지막 명령이 1 이상이면 배포 전 백업이 적용된 것이다.
+
 ## 실패와 복구
 
 - 이미지 다운로드에 실패하면 현재 앱은 계속 실행된다. 앱 교체 중에는 짧은 접속 중단이 있을 수 있다.
 - 교체 후 DB 연결까지 확인하는 로컬 `/health`가 성공해야 배포를 마친다. 실패하면 이전 로컬 이미지로 앱을 다시 만들고, 복구한 뒤에는 같은 실패 SHA를 건너뛴다. 중간에 VM이 재시작되면 다음 타이머 실행 시 복구부터 시도한다.
-- 이미지 복구 범위는 앱이다. DB 마이그레이션은 유지되므로 이전 앱과도 호환되도록 변경하고 파괴적 변경 전에는 별도로 백업한다. 복구 자체가 실패하면 로그와 앱 상태를 확인한다.
+- 이미지 복구 범위는 앱이다. DB 마이그레이션은 유지되므로 이전 앱과도 호환되도록 변경한다. 복구 자체가 실패하면 로그와 앱 상태를 확인한다.
+- 새 이미지의 마이그레이션 파일 목록이 실행 중인 앱과 다르면 `meetly-backup.service`로 먼저 백업한다. 백업에 실패하거나 [백업이 설치되지 않았으면](#백업과-상태-검사-설치) 앱을 교체하지 않고 5분 뒤 다시 시도한다. 마이그레이션이 없는 배포는 백업 상태와 관계없이 진행한다.
+- 백업한 뒤 앱이 교체될 때까지 저장한 내용은 그 백업에 없다. 백업은 같은 VM에 있으므로 잘못된 DB 변경에는 쓸 수 있지만 VM 손실에는 대비하지 못한다. DB를 되돌릴 때는 로그의 `Backed up the database before`에 적힌 시각의 백업을 사용하고 아래 [복구 절차](#백업과-상태-검사-설치)를 따른다.
 - 마이그레이션 021 이전 앱으로 되돌아가면 번호별 수신거부 목록을 적용하지 않으므로 광고 발송을 멈춘다. 중단된 발송도 이어받지 않는다. 새 앱으로 1시간 안에 돌아가지 못하면 아래 SQL로 남은 수신 번호와 본문을 지운다. 보내던 번호는 ‘확인 필요’, 나머지는 ‘제외’로 남는다.
 
 ```sql
@@ -116,6 +131,6 @@ bash deploy/azure/test-backup.sh
 python3 deploy/azure/monitor.py --public
 ```
 
-첫 두 명령에는 Docker Compose와 age가 필요하다. 복구 실험은 일회용 DB에 마이그레이션을 적용하고 가상 고객, 계약, 메모의 연결과 세션 제외를 확인한다. 고의로 손상한 파일을 테스트할 때 age 오류가 출력될 수 있다. 마지막 명령은 공개 HTTPS 엔드포인트만 조회한다.
+CI도 첫 두 명령을 실행한다. 두 명령에는 Docker Compose와 age가 필요하다. 복구 실험은 일회용 DB에 마이그레이션을 적용하고 가상 고객, 계약, 메모의 연결과 세션 제외를 확인한다. 고의로 손상한 파일을 테스트할 때 age 오류가 출력될 수 있다. 마지막 명령은 공개 HTTPS 엔드포인트만 조회한다.
 
 [pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html) · [age](https://github.com/FiloSottile/age)
