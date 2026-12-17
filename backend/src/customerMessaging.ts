@@ -115,12 +115,18 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
     const { customerId } = customerParams.parse(req.params);
     const { product, expiresOn } = contractBody.parse(req.body);
     const { id } = newId.parse(req.query);
-    const contract = found((await pool.query(`
-      INSERT INTO customer_contracts AS k (account_id, customer_id, product, expires_on, id)
-      SELECT account_id, id, $3, $4, $5 FROM customers WHERE account_id=$1 AND id=$2
+    const contract = (await pool.query(`
+      INSERT INTO customer_contracts AS k (account_id, customer_id, product, expires_on, id, version)
+      SELECT account_id, id, $3, $4, $5, $5 FROM customers WHERE account_id=$1 AND id=$2
       ON CONFLICT (id) DO UPDATE SET product=excluded.product, expires_on=excluded.expires_on
         WHERE (k.account_id, k.customer_id) = (excluded.account_id, excluded.customer_id)
-      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, product, expiresOn, id])).rows);
+          AND (k.version=k.id OR (k.product, k.expires_on) IS NOT DISTINCT FROM (excluded.product, excluded.expires_on))
+      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, product, expiresOn, id])).rows[0];
+    if (!contract) {
+      found((await pool.query('SELECT id FROM customer_contracts WHERE account_id=$1 AND customer_id=$2 AND id=$3',
+        [req.accountId, customerId, id])).rows);
+      return reply.code(409).send({ error: '이미 저장된 계약이에요. 창을 닫고 계약 목록을 확인해 주세요.' });
+    }
     return reply.code(201).send(contract);
   });
 
