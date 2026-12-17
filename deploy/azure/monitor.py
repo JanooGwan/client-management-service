@@ -40,6 +40,13 @@ def inspect_host(info, free, backups, now):
     return problems
 
 
+def inspect_offsite(url, last, now):
+    # The file is replaced after every successful upload.
+    if url.exists() and (not last.exists() or now - last.stat().st_mtime > 26 * 3600):
+        return ["offsite_overdue"]
+    return []
+
+
 def check(public):
     issues = []
     if not healthy(PUBLIC if public else LOCAL):
@@ -50,6 +57,7 @@ def check(public):
         issues.extend(inspect_host(Path("/proc/meminfo").read_text(),
                                    shutil.disk_usage("/var").free,
                                    Path("/var/backups/meetly"), time.time()))
+        issues.extend(inspect_offsite(Path("/etc/meetly/offsite.url"), Path("/var/lib/meetly-offsite/last"), time.time()))
         for role, name in (("app", "meetly-prod-app-1"), ("db", "meetly-prod-db-1"),
                            ("caddy", "meetly-caddy")):
             try:

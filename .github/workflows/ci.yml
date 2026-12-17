@@ -52,6 +52,7 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -qy age
           python3 -m unittest discover -s deploy/azure -v
+          systemd-analyze verify deploy/azure/meetly-*.service deploy/azure/meetly-*.timer
           bash deploy/azure/test-backup.sh
       - name: Test the built web app in Chrome
         env:

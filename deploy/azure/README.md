@@ -106,7 +106,7 @@ sudo journalctl -u meetly-backup -u meetly-monitor -n 20 --no-pager
 
 설치 직후 첫 백업을 실행한다. 이후 매일 한국 시간 03시 10분에 DB를 읽고 표준 출력에서 age로 바로 암호화한다. 로그인 세션, 갱신 정보, 이메일 인증번호, 푸시 등록과 전송 상태를 제외한다. 저장한 문자 템플릿은 보존한다. /var/backups/meetly 안에서 새 백업 완료 후 전용 이름의 14일 초과 백업만 정리한다. 보관 기간은 시범 운영 기본값이다. 백업 실패 시 만료 삭제도 멈춘다. 실패와 작업 지연을 포함하면 하루 이상의 데이터 손실이 가능하다.
 
-**VM 고장에도 복구하려면** 매일 별도 저장소에 암호문을 복사하고 해당 저장소의 만료 및 삭제 권한도 관리해야 한다. 외부 복사는 포함하지 않았다. 첫 백업과 이후 월 1회 이상, 버전 변경 전에는 복구 장치에서 아래 검사를 수행한다. 개인키를 VM에 올리지 않는다.
+VM 고장에도 복구하려면 아래 [VM 밖에 백업 복사](#vm-밖에-백업-복사)도 설정한다. 첫 백업과 이후 월 1회 이상, 버전 변경 전에는 복구 장치에서 아래 검사를 수행한다. 개인키를 VM에 올리지 않는다.
 
 ```sh
 bash deploy/azure/restore-check.sh "$BACKUP_FILE" "$RECOVERY_KEY_FILE"
@@ -116,10 +116,43 @@ bash deploy/azure/restore-check.sh "$BACKUP_FILE" "$RECOVERY_KEY_FILE"
 
 실제 장애 복구는 별도 승인 후 새 DB에 진행한다. 앱·예약 작업을 중지하고 기존 DB를 보존한다. 삭제·수신 거부 이력과 복원 시점 이후의 발송 결과를 대조한 뒤 누락된 삭제와 수신 거부를 먼저 재적용한다. 중복 발송 위험이 해소될 때까지 발송 키를 연결하지 않는다. 계정 경계, 건수와 건강 상태를 확인한 뒤 서비스 연결 대상을 전환한다.
 
+### VM 밖에 백업 복사
+
+암호화한 백업을 Azure Blob Storage에 한 벌 더 둔다. 매시 25분에 새 백업이 있는지 확인해 올리고, 실패하면 다음 시간에 다시 시도한다. 처음에는 최신 백업 하나만 올린다. VM에는 저장소 키를 두지 않고 VM의 관리 ID를 사용한다. 이 ID는 파일을 새로 추가할 수만 있어 VM을 빼앗겨도 이미 올린 백업을 읽거나 바꾸거나 지울 수 없다. 저장소는 VM과 다른 리소스 그룹 `meetly-backup`에 만든다.
+
+1. Azure Portal 위쪽의 Cloud Shell(Bash)을 구독 소유자 계정으로 연다. VM의 리소스 그룹과 이름, 새로 만들 저장소 계정 이름을 넣는다. 저장소 이름은 Azure 전체에서 겹치지 않는 영문 소문자와 숫자 3~24자다. 저장 용량과 요청에 따라 비용이 생긴다.
+
+```sh
+git clone --depth 1 https://github.com/JanooGwan/client-management-service.git
+bash client-management-service/deploy/azure/setup-offsite.sh VM리소스그룹 VM이름 저장소이름
+```
+
+2. 끝에 출력된 `echo https://… | sudo tee /etc/meetly/offsite.url`을 VM에서 실행한다.
+3. VM에서 다시 설치한다. 새 백업을 하나 만들고 바로 올린다. 권한이 퍼지기 전이면 403으로 실패할 수 있으니 10분 뒤 `sudo systemctl start meetly-offsite.service`로 다시 확인한다.
+
+```sh
+git -C ~/meetly-deploy-setup pull
+sudo bash ~/meetly-deploy-setup/deploy/azure/install-ops.sh
+sudo journalctl -u meetly-offsite -n 20 --no-pager
+```
+
+`Offsite copy complete`가 나오면 Cloud Shell에서 파일이 있는지 확인한다.
+
+```sh
+az storage blob list --auth-mode login --account-name 저장소이름 -c backups --query '[].[name,properties.contentLength]' -o table
+```
+
+- 저장소의 수명 주기 규칙이 올린 지 14일이 지난 파일을 지운다. Azure가 비정기로 처리하므로 하루 이상 늦을 수 있다. VM의 14일과 별개라 생성일 기준으로는 더 오래 남을 수 있다.
+- 사본은 VM과 같은 지역에 있다. 지역 전체 장애에는 대비하지 않는다. 구독이나 `meetly-backup` 그룹을 지우면 사본도 사라진다.
+- 같은 VM의 다른 컨테이너도 이 ID로 파일을 추가할 수 있다. 복원할 때는 파일 이름과 크기, 올라온 시각을 VM의 기록과 대조한다.
+- 백업은 DB만 담는다. Compose와 Caddy 설정, 환경 파일, 복구 개인키는 VM 밖에 따로 보관한다. 개인키가 없으면 사본이 있어도 복구할 수 없다.
+- 복구 검사용 사본은 Cloud Shell이나 Azure CLI가 있는 복구 장치에서 `az storage blob download --auth-mode login --account-name 저장소이름 -c backups -n 파일이름 -f 파일이름`으로 받는다.
+- 중단하려면 `sudo systemctl disable --now meetly-offsite.timer`를 실행하고 `/etc/meetly/offsite.url`을 지운다.
+
 ### 모니터링
 
-- 2분마다 로컬 /health와 앱·DB·Caddy 컨테이너를 확인한다. 건강 상태 확인이 실패하면 5초 후 한 번 더 확인한다. 가용 RAM이 96MiB 또는 총량의 10% 중 더 큰 값 미만이거나 /var 여유가 2GiB 미만, 백업이 없거나 26시간 경과 시 비정상으로 기록한다. 임계치는 1GiB급 VM의 초기값이다.
-- `sudo journalctl -u meetly-monitor.service --since today`에서 health_failed, low_memory, low_disk, backup_overdue, 서비스별 down·oom·unknown을 확인한다. 현재 Docker 상태만 읽으므로 재시작이 끝난 순간적인 OOM은 놓칠 수 있다. 호스트 정지 시 로컬 기록도 멈춘다. 백업 시각 검사는 복구 가능성을 보장하지 않는다.
+- 2분마다 로컬 /health와 앱·DB·Caddy 컨테이너를 확인한다. 건강 상태 확인이 실패하면 5초 후 한 번 더 확인한다. 가용 RAM이 96MiB 또는 총량의 10% 중 더 큰 값 미만이거나 /var 여유가 2GiB 미만, 백업이 없거나 26시간 경과, 외부 복사를 켠 뒤 26시간 동안 올린 백업이 없으면 비정상으로 기록한다. 임계치는 1GiB급 VM의 초기값이다.
+- `sudo journalctl -u meetly-monitor.service --since today`에서 health_failed, low_memory, low_disk, backup_overdue, offsite_overdue, 서비스별 down·oom·unknown을 확인한다. 현재 Docker 상태만 읽으므로 재시작이 끝난 순간적인 OOM은 놓칠 수 있다. 호스트 정지 시 로컬 기록도 멈춘다. 백업 시각 검사는 복구 가능성을 보장하지 않는다.
 - 외부 확인은 GitHub Actions의 Meetly public health에서 수동 실행한다. 저장소 Actions 변수 MEETLY_UPTIME_ENABLED를 true로 설정하면 기본 브랜치에서 매시 07분·37분에 HTTPS /health를 확인한다. 장애를 GitHub 실행 실패로 표시하며 알림 수신은 사용자 Actions 알림 설정을 확인한다. 이메일·FCM 직접 전송은 없다. GitHub 예약은 지연되거나 공개 저장소 장기 비활동 시 중단될 수 있다. [예약 실행 조건](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 - 타이머 해제는 `sudo systemctl disable --now meetly-backup.timer meetly-monitor.timer`로 한다. 기존 백업은 유지한다.
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=Copy new encrypted Meetly backups to Azure Blob Storage
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=meetly-offsite
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ExecStart=/usr/bin/python3 /usr/local/lib/meetly-deploy/offsite.py
