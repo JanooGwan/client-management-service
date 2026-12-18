@@ -94,7 +94,7 @@ sudo systemctl enable --now meetly-deploy.timer
 **운영 VM에서 별도로 설치해야 한다.** main 이미지가 바뀌어도 호스트의 Python 스크립트와 타이머는 자동으로 바뀌지 않는다. Ubuntu, Docker Compose v2, PostgreSQL 17 공식 이미지와 기본 컨테이너 이름을 기준으로 한다. 운영자만 수정 가능한 검토된 코드에서 실행한다. 기존 파일이 있으면 먼저 설정과 경로를 비교한다.
 
 1. VM과 분리된 신뢰할 수 있는 복구 장치에서 `age-keygen -o meetly-recovery.key`를 실행한다. 해당 개인키의 복구 사본도 별도로 보관한다. `age-keygen -y meetly-recovery.key > backup.pub`로 만든 공개키 한 줄만 VM으로 복사한다. 배포용 env.key와 공유하지 않는다.
-2. VM에서 DB 컨테이너가 `meetly-prod-db-1`이고 올바른 POSTGRES_DB와 로컬 소켓 인증을 사용하며, 앱과 Caddy가 각각 `meetly-prod-app-1`, `meetly-caddy`인지 확인한다. 이름이 다르면 설치 전 backup.sh와 monitor.py의 대상을 맞춘다. 설치 경로는 저장소 루트다.
+2. VM에서 DB 컨테이너가 `meetly-prod-db-1`이고 올바른 POSTGRES_DB와 로컬 소켓 인증을 사용하며, 앱과 Caddy가 각각 `meetly-prod-app-1`, `signpen-caddy`인지 확인한다. Caddy는 SignPen과 함께 쓰는 공용 프록시이고 설정은 SignPen 저장소의 `deploy/shared-caddy.sh`가 관리한다. 이름이 다르면 설치 전 backup.sh와 monitor.py의 대상을 맞춘다. 설치 경로는 저장소 루트다.
 
 ```sh
 sudo apt-get install age
