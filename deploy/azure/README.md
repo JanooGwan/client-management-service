@@ -153,7 +153,16 @@ az storage blob list --auth-mode login --account-name 저장소이름 -c backups
 
 - 2분마다 로컬 /health와 앱·DB·Caddy 컨테이너를 확인한다. 건강 상태 확인이 실패하면 5초 후 한 번 더 확인한다. 가용 RAM이 96MiB 또는 총량의 10% 중 더 큰 값 미만이거나 /var 여유가 2GiB 미만, 백업이 없거나 26시간 경과, 외부 복사를 켠 뒤 26시간 동안 올린 백업이 없으면 비정상으로 기록한다. 임계치는 1GiB급 VM의 초기값이다.
 - `sudo journalctl -u meetly-monitor.service --since today`에서 health_failed, low_memory, low_disk, backup_overdue, offsite_overdue, 서비스별 down·oom·unknown을 확인한다. 현재 Docker 상태만 읽으므로 재시작이 끝난 순간적인 OOM은 놓칠 수 있다. 호스트 정지 시 로컬 기록도 멈춘다. 백업 시각 검사는 복구 가능성을 보장하지 않는다.
-- 외부 확인은 GitHub Actions의 Meetly public health에서 수동 실행한다. 저장소 Actions 변수 MEETLY_UPTIME_ENABLED를 true로 설정하면 기본 브랜치에서 매시 07분·37분에 HTTPS /health를 확인한다. 장애를 GitHub 실행 실패로 표시하며 알림 수신은 사용자 Actions 알림 설정을 확인한다. 이메일·FCM 직접 전송은 없다. GitHub 예약은 지연되거나 공개 저장소 장기 비활동 시 중단될 수 있다. [예약 실행 조건](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+- `/etc/meetly/alert.to`에 받는 주소 한 줄을 두면 앱의 인증 메일 계정(`/etc/meetly/mail/smtp.env`)으로 운영자에게 메일을 보낸다. 백업·외부 복사 지연과 디스크 부족은 바로, 나머지는 2분 간격 검사에서 연속 두 번 나와야 알린다. 배포 중 앱 교체처럼 잠깐 끊긴 것은 알리지 않는다. 같은 문제는 해결될 때까지 6시간마다 다시 알리고, 모두 사라지면 복구 메일을 한 번 보낸다. 메일에는 이유 코드와 시각만 담는다. 발송에 실패하면 `alert_send_failed`를 기록하고 다음 검사에서 다시 보낸다. 메일 계정 자체가 막히거나 VM이 멈추면 메일도 못 보내므로 아래 외부 확인을 함께 켠다.
+
+```sh
+echo 받는주소 | sudo tee /etc/meetly/alert.to >/dev/null && sudo chmod 600 /etc/meetly/alert.to
+sudo bash ~/meetly-deploy-setup/deploy/azure/install-ops.sh
+```
+
+끄려면 `/etc/meetly/alert.to`를 지운다. 발송 상태는 `/var/lib/meetly-monitor/alert.json`에 남는다.
+
+- 외부 확인은 GitHub Actions의 Meetly public health에서 수동 실행한다. 저장소 Actions 변수 MEETLY_UPTIME_ENABLED를 true로 설정하면 기본 브랜치에서 매시 07분·37분에 HTTPS /health를 확인한다. 장애를 GitHub 실행 실패로 표시한다. 예약 실행의 알림은 워크플로를 만든 사용자에게 가고, 이후 cron을 바꾸거나 워크플로를 다시 켠 사용자가 있으면 그 사용자에게 간다. 메일로 받으려면 GitHub의 Notification settings → System → Actions에서 Email과 "Only notify for failed workflows"를 고른다. [알림 기준](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs) GitHub 예약은 지연되거나 공개 저장소 장기 비활동 시 중단될 수 있다. [예약 실행 조건](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 - 타이머 해제는 `sudo systemctl disable --now meetly-backup.timer meetly-monitor.timer`로 한다. 기존 백업은 유지한다.
 
 ### 가상 데이터 검증

@@ -4,5 +4,7 @@ After=docker.service
 
 [Service]
 Type=oneshot
+StateDirectory=meetly-monitor
+UMask=0077
 TimeoutStartSec=55
 ExecStart=/usr/bin/python3 /usr/local/lib/meetly-deploy/monitor.py
