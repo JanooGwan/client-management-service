@@ -59,7 +59,7 @@ def check(public):
                                    Path("/var/backups/meetly"), time.time()))
         issues.extend(inspect_offsite(Path("/etc/meetly/offsite.url"), Path("/var/lib/meetly-offsite/last"), time.time()))
         for role, name in (("app", "meetly-prod-app-1"), ("db", "meetly-prod-db-1"),
-                           ("caddy", "meetly-caddy")):
+                           ("caddy", "signpen-caddy")):
             try:
                 state = subprocess.check_output(
                     ["docker", "inspect", "-f", "{{.State.Running}} {{.State.OOMKilled}}", name],

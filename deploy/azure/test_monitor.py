@@ -38,6 +38,18 @@ class MonitorTest(unittest.TestCase):
         self.assertEqual(monitor.check(True), [])
         self.assertEqual(monitor.check(True), ["health_failed"])
 
+    @patch("monitor.subprocess.check_output", return_value="true false")
+    @patch("monitor.inspect_offsite", return_value=[])
+    @patch("monitor.inspect_host", return_value=[])
+    @patch("monitor.shutil.disk_usage")
+    @patch("monitor.Path")
+    @patch("monitor.healthy", return_value=True)
+    def test_inspected_containers(self, health, path, disk, host, offsite, state):
+        # Meetly is served by the Caddy container shared with SignPen on the VM.
+        self.assertEqual(monitor.check(False), [])
+        self.assertEqual([call.args[0][-1] for call in state.call_args_list],
+                         ["meetly-prod-app-1", "meetly-prod-db-1", "signpen-caddy"])
+
     @patch("monitor.subprocess.check_output", side_effect=["false true", "true false", "false false"])
     @patch("monitor.inspect_host", return_value=[])
     @patch("monitor.healthy", return_value=True)
