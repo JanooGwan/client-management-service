@@ -7,12 +7,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "build:core": "sh core/build.sh",
-    "dev": "npm run build:core && vite",
-    "test": "npm run build:core && npm run test:web",
-    "build": "npm run build:core && npm run build:web",
-    "test:web": "node --test test/*.test.ts",
-    "build:web": "tsc --noEmit && vite build",
+    "dev": "vite",
+    "test": "node --test test/*.test.ts",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test:e2e": "node --test --test-concurrency=1 e2e/*.test.ts"
   },

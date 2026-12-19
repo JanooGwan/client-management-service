@@ -35,7 +35,7 @@ export function useAlertRefresh() {
 
 export default function Notifications() {
   const {version,refresh} = useAlertRefresh();
-  const {data, error} = useRead<{items:AlertItem[]; unread:number}>("/api/notifications",version);
+  const {data, error} = useRead<{items:AlertItem[]; unread:number}>("/api/notifications",version,true);
   const [category, choose] = useState<Category>("all");
   const [unread, filter] = useState(false);
   const [page,setPage] = useState(0);

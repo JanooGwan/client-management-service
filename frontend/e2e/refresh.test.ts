@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Page } from 'playwright-core';
+import { start } from './app.ts';
+
+/** Holds answers for one path until released, so the screen can be checked while a refresh is running. */
+async function hold(page: Page, path: string) {
+  let release!: () => void, reached!: () => void;
+  const until = new Promise<void>(resolve => { release = resolve; });
+  const waiting = new Promise<void>(resolve => { reached = resolve; });
+  await page.route('**' + path + '*', async route => { reached(); await until; await route.continue(); });
+  return { waiting, release };
+}
+
+test('자동으로 새로고침하는 동안 홈, 월간 일정, 알림 목록이 사라지지 않는다', async t => {
+  const { api, open } = await start(t);
+  const { id } = await api('POST', 'customers', { name: '가상 고객' });
+  await api('POST', `customers/${id}/tasks`, { title: '가상 할 일' });
+  const soon = new Date(Date.now() + 3_600_000).toISOString();
+  await api('POST', `customers/${id}/events`, { title: '가상 상담', starts_at: soon, ends_at: soon });
+  await api('POST', 'monthly-schedules', { name: '가상 월간', mode: 'automatic', day: 31, time: '23:59', purpose: 'notice' });
+  for (const [hash, path, text] of [
+    ['home', '/api/open-tasks', '가상 할 일'],
+    ['monthly', '/api/monthly-schedules', '가상 월간'],
+    ['notifications', '/api/notifications', '가상 고객 · 가상 상담'],
+  ]) {
+    const page = await open(hash);
+    const row = page.getByText(text).first();
+    await row.waitFor();
+    const { waiting, release } = await hold(page, path);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waiting;
+    // Let React draw the state that follows the request.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await row.count(), 1, hash);
+    release();
+    await page.context().close();
+  }
+});
+
+test('검색은 입력이 멈춘 뒤 한 번만 조회하고 지우면 바로 전체를 보여 준다', async t => {
+  const { api, open } = await start(t);
+  for (const name of ['가상 하나', '가상 둘', '가상 셋']) await api('POST', 'customers', { name });
+  const page = await open('customers');
+  await page.getByRole('link', { name: '가상 하나' }).waitFor();
+  const asked: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/customers') asked.push(url.searchParams.get('q') ?? '');
+  });
+  const box = page.getByLabel('이름 또는 전화번호 검색');
+  await box.pressSequentially('가상 하나', { delay: 30 });
+  await page.getByRole('link', { name: '가상 둘' }).waitFor({ state: 'detached' });
+  await page.getByRole('link', { name: '가상 하나' }).waitFor();
+  assert.deepEqual(asked, ['가상 하나']);
+  await page.getByRole('button', { name: '검색어 지우기' }).click();
+  await page.getByRole('link', { name: '가상 둘' }).waitFor();
+  assert.equal(await box.inputValue(), '');
+  // The button below the empty result resets the box from outside.
+  await box.fill('없는 고객');
+  await page.getByRole('button', { name: '전체 고객 보기' }).click();
+  await page.getByRole('link', { name: '가상 둘' }).waitFor();
+  assert.equal(await box.inputValue(), '');
+});
+
+test('일정 추천은 다른 고객과 겹치는 일정도 알려 준다', async t => {
+  const { api, open } = await start(t);
+  const { id } = await api('POST', 'customers', { name: '가상 하나' });
+  const { id: other } = await api('POST', 'customers', { name: '가상 둘' });
+  const kst = 9 * 3_600_000, day = 86_400_000;
+  const tomorrow = new Date(Math.floor((Date.now() + kst) / day) * day + day).toISOString().slice(0, 10);
+  const at = (time: string) => tomorrow + 'T' + time + ':00+09:00';
+  await api('POST', `customers/${other}/events`, { title: '다른 고객 상담', starts_at: at('15:00'), ends_at: at('15:30') });
+  await api('POST', `customers/${id}/notes`, { body: '내일 오후 3시 갱신 상담. 내일 오후 5시 전화 예정.', consulted_at: new Date().toISOString() });
+  const page = await open('customer/' + id);
+  await page.getByRole('button', { name: '타임라인', exact: true }).click();
+  await page.getByRole('button', { name: '상담 요약·일정 추천' }).click();
+  await page.getByText('같은 시간에 등록된 일정이 있어요 · 가상 둘 · 다른 고객 상담').waitFor();
+  assert.equal(await page.getByRole('button', { name: '일정 초안 확인' }).count(), 1);
+  // Another customer's event is not this customer's next appointment.
+  await page.getByText('다가오는 일정이 없어요.').waitFor();
+});

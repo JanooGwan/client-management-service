@@ -2,12 +2,14 @@ import MessageField, { MessageExample } from "./MessageField";
 import { useEffect, useState } from "react";
 import { Bell, CalendarDays, Plus } from "lucide-react";
 import { api, inDemo, useRead } from "./data";
+import { useAlertRefresh } from "./Notifications";
 import { Empty, Modal, Status, useAction } from "./ui";
 import "./monthly-messages.css";
 
 const schedulesPath = "/api/monthly-schedules";
 export const stateLabels = {
   awaiting_approval: "문구 승인 대기",
+  next_month: "다음 달부터 시작",
   approved: "문구 승인됨",
   reminder: "발송 알림 도착",
   held: "발송 보류",
@@ -461,6 +463,7 @@ function ArchivedAlerts({
   const { data, error } = useRead<(Schedule & { archived: boolean })[]>(
     "/api/monthly-attention",
     version,
+    true,
   );
   const action = useAction();
   if (error) return <Status error={error} retry={retry} />;
@@ -513,22 +516,10 @@ export default function MonthlyMessages({
   onDispatch: () => void;
   onPractice: (schedule: Schedule) => void;
 }) {
-  const [version, setVersion] = useState(0);
+  const { version, refresh } = useAlertRefresh();
   const [choice, setChoice] = useState<DialogChoice | "create" | null>(null);
   const [notice, setNotice] = useState("");
-  const { data, error } = useRead<Schedule[]>(schedulesPath, version);
-  const refresh = () => setVersion((old) => old + 1);
-  useEffect(() => {
-    const refreshVisible = () => {
-      if (!document.hidden) refresh();
-    };
-    const timer = window.setInterval(refreshVisible, 60_000);
-    document.addEventListener("visibilitychange", refreshVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshVisible);
-    };
-  }, []);
+  const { data, error } = useRead<Schedule[]>(schedulesPath, version, true);
   useEffect(() => {
     if (data && !version) document.querySelector(".monthly-row[data-highlight]")?.scrollIntoView({block:"center"});
   }, [data,version]);
@@ -537,7 +528,6 @@ export default function MonthlyMessages({
     window.dispatchEvent(new Event("meetly-monthly-updated"));
     setNotice(message);
     setChoice(null);
-    refresh();
   }
   return (
     <section className="monthly-messages" aria-labelledby="monthly-heading">
