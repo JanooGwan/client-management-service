@@ -9,6 +9,8 @@ COPY frontend/package*.json ./
 RUN npm ci --include=dev
 COPY frontend/ ./
 RUN npm test && npm run build
+# The server sends these copies as they are instead of compressing every answer.
+RUN find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' \) -exec gzip -k9 {} +
 
 FROM ubuntu:24.04
 COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
