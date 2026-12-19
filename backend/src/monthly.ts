@@ -59,7 +59,9 @@ function scheduleView(row: Row, month: string, now: Date) {
   if (row.status === 'held' || row.status === 'review') {
     hold_reason = row.hold_reason;
   } else if (row.status !== 'processing' && row.status !== 'dispatched' && elapsed >= 0) {
-    if (row.mode === 'reminder') state = 'reminder';
+    // Added after this month's time, so nothing was missed. The advisor can still approve and send by hand.
+    if (!row.status && row.created_at > due) state = 'next_month';
+    else if (row.mode === 'reminder') state = 'reminder';
     else if (!row.approved_at || row.approved_at > due) {
       state = 'held';
       hold_reason = '예약 시각까지 이번 달 문구를 승인하지 않아 자동 발송을 보류했습니다.';

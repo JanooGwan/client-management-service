@@ -8,6 +8,7 @@ import "./monthly-messages.css";
 const schedulesPath = "/api/monthly-schedules";
 export const stateLabels = {
   awaiting_approval: "문구 승인 대기",
+  next_month: "다음 달부터 시작",
   approved: "문구 승인됨",
   reminder: "발송 알림 도착",
   held: "발송 보류",

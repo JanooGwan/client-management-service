@@ -66,17 +66,19 @@ test('월간 문구 승인, 수동 발송과 자동 예약', async t => {
     return { s, path, approval: path + '/' + s.month + '/approval', send: path + '/' + s.month + '/send' };
   }
   await t.test('계정 경계와 입력값, 문구 없는 회차의 보류', async () => {
-    time = '2028-02-29T09:31:00+09:00';
+    time = '2028-02-29T09:29:00+09:00';
     await request('GET', inbox, 401);
     await request('POST', base, 400, owner.token, { ...draft, day: 32 });
     await request('POST', base, 400, owner.token, { ...draft, time: '24:00' });
     await request('POST', base, 400, owner.token, { ...draft, account_id: other.id });
     await request('POST', base, 400, owner.token, { ...draft, purpose: 'promotion', time: '21:00' });
     const item = await create();
-    assert.equal(item.s.state, 'held');
+    assert.equal(item.s.state, 'awaiting_approval');
+    time = '2028-02-29T09:31:00+09:00';
     await run();
     const [attention] = await request('GET', inbox, 200, owner.token);
     assert.equal(attention.id, item.s.id);
+    assert.equal(attention.state, 'held');
     assert.equal(attention.body, null);
     assert.deepEqual(await request('GET', base, 200, other.token), []);
     assert.deepEqual(await request('GET', inbox, 200, other.token), []);
@@ -92,6 +94,19 @@ test('월간 문구 승인, 수동 발송과 자동 예약', async t => {
     await request('DELETE', item.path, 204, owner.token);
     await request('POST', item.send, 404, owner.token);
     assert.deepEqual(await request('GET', inbox, 200, owner.token), []);
+  });
+  await t.test('이번 달 예약 시각이 지난 뒤 추가한 일정은 다음 달부터 알리고 이번 달에는 직접 보낼 수 있다', async () => {
+    time = '2028-04-10T12:00:00+09:00';
+    const items = [await create({ day: 10 }), await create({ day: 10, mode: 'reminder' })];
+    assert.deepEqual(items.map(item => item.s.state), ['next_month', 'next_month']);
+    assert.deepEqual(await request('GET', inbox, 200, owner.token), []);
+    assert.equal((await request('GET', '/api/notifications', 200, owner.token)).items.length, 0);
+    const approved = await request('PUT', items[1].approval, 200, owner.token, copy);
+    assert.equal(approved.state, 'reminder');
+    time = '2028-05-10T12:00:00+09:00';
+    const [late] = await request('GET', inbox, 200, owner.token);
+    assert.equal(late.month, '2028-05');
+    for (const item of items) await request('DELETE', item.path, 204, owner.token);
   });
   await t.test('발송 때 계약 상태 조회, 동시 수동·자동 발송과 재시작 중복 방지', async () => {
     time = '2028-02-01T09:00:00+09:00';

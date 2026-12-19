@@ -58,7 +58,8 @@ test('월간 문자 알림은 로그인한 기기에만 전송하고 중복·해
   const stored = (await pool.query('SELECT * FROM push_devices')).rows[0];
   assert.equal(stored.encrypted_token.includes(token), false);
   const schedule = (id:string, mode:string) => pool.query(`INSERT INTO monthly_schedules
-    (account_id,name,day,send_time,mode,purpose,product) VALUES ($1,'가상 일정',15,'10:00',$2,'notice','가상 상품')`,[id, mode]);
+    (account_id,name,day,send_time,mode,purpose,product,created_at)
+    VALUES ($1,'가상 일정',15,'10:00',$2,'notice','가상 상품','2026-12-01T00:00:00+09:00')`,[id, mode]);
   await schedule(a.id,'automatic');
   await schedule(a.id,'reminder');
   await schedule(b.id,'reminder');
