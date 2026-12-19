@@ -69,4 +69,12 @@ test('인증번호 범위와 만료, 재설정 후 전체 로그인 폐기', asy
       headers:{cookie:cookie.name+'='+cookie.value,'x-meetly-refresh':res.json().loginId}});
     assert.equal(refresh.statusCode,res===b?200:401);
   }
+  // Unknown addresses have the same limit, so it does not reveal who has an account.
+  for (const address of [second,'nobody@example.invalid']) {
+    const ask = (i: number, email: string) => app.inject({method:'POST',url:request,remoteAddress:'192.0.2.'+i,payload:{email}});
+    for (let i=0; i<5; i++) assert.equal((await ask(i,address)).statusCode,202);
+    const limited = await ask(9,address.toUpperCase());
+    assert.equal(limited.statusCode,429);
+    assert.ok(Number(limited.headers['retry-after'])>0);
+  }
 });
