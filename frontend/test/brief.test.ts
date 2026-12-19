@@ -49,3 +49,18 @@ test("관련 없는 문장만 있으면 최근 문장을, 관련된 문장이 �
   assert.deepEqual(pick("가", "나", "다", "라"), ["가", "나", "다"]);
   assert.deepEqual(pick("가", "서류 확인", "서류 제출", "나", "서류 전달"), ["서류 확인", "서류 제출", "서류 전달"]);
 });
+
+test("연말에 적은 새해 날짜는 다음 해로 읽고 조금 지난 날짜는 다음 해로 넘기지 않는다", () => {
+  const starts = (body: string, consulted: string, at: string) =>
+    brief([note(body, consulted)], new Date(at)).suggestions.map(s => s.start);
+  const december = ["2026-12-20T03:00:00Z", "2026-12-20T04:00:00Z"] as const;
+  assert.deepEqual(starts("1월 5일 오후 2시 갱신 상담 예정.", ...december), ["2027-01-05T05:00:00.000Z"]);
+  assert.deepEqual(starts("2월 29일 갱신 상담 예정.", "2027-12-20T03:00:00Z", "2027-12-20T04:00:00Z"), ["2028-02-29T01:00:00.000Z"]);
+  assert.deepEqual(starts("12월 10일 전화함.", ...december), []);
+  assert.deepEqual(starts("2026년 1월 5일 상담함.", ...december), []);
+});
+test("‘2시간’처럼 길이를 적은 말은 시각으로 읽지 않는다", () => {
+  const at = (body: string) => brief([note(body)], now).suggestions.map(s => [s.start, s.defaultTime]);
+  assert.deepEqual(at("12월 15일 2시간 상담 예정."), [["2026-12-15T01:00:00.000Z", true]]);
+  assert.deepEqual(at("12월 15일 오후 3시 2시간 상담 예정."), [["2026-12-15T06:00:00.000Z", false]]);
+});

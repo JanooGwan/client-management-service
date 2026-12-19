@@ -12,12 +12,14 @@ function suggest(line: Sentence, now: Date): Suggestion | undefined {
   const [date, year, month, day] = dates[0];
   const base = new Date(Date.parse(line.consulted) + kst);
   if (month) {
-    base.setUTCFullYear(year ? +year : base.getUTCFullYear(), +month - 1, +day);
+    // Without a year, a month more than half a year back means the next one. "1월" in a December note is next January.
+    const next = !year && base.getUTCMonth() - (+month - 1) > 6 ? 1 : 0;
+    base.setUTCFullYear(year ? +year : base.getUTCFullYear() + next, +month - 1, +day);
     if (base.getUTCMonth() !== +month - 1 || base.getUTCDate() !== +day) return;
   } else {
     base.setUTCDate(base.getUTCDate() + (date === "내일" ? 1 : date === "모레" ? 2 : 0));
   }
-  const times = [...text.matchAll(/(오전|오후)?\s*(?<!\d)(\d{1,2})(?:\s*시(?:\s*(반|\d{1,2})\s*분?)?|:(\d{2}))/g)];
+  const times = [...text.matchAll(/(오전|오후)?\s*(?<!\d)(\d{1,2})(?:\s*시(?!간)(?:\s*(반|\d{1,2}(?!\d|\s*시))\s*분?)?|:(\d{2}))/g)];
   if (times.length > 1) return;
   const time = times[0];
   let hour = time ? +time[2] : 10;
