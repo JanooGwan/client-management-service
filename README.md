@@ -68,24 +68,11 @@ git clone https://github.com/garrytan/gstack.git .agents/skills/gstack &&
 
 [환경 파일 암호화와 백업·모니터링 설치](deploy/azure/README.md)는 VM에서 별도로 진행한다. 실고객 데이터를 입력하기 전에 [API 권한과 개인정보 보관 검토](docs/privacy-review.md)를 확인한다.
 
-## Render에 무료 데모 배포하기 (예전 방식)
-
-지금 운영에는 쓰지 않는다. 가상 데이터로 별도 데모를 띄울 때만 참고한다.
-
-Render는 저장소 루트의 [Dockerfile](Dockerfile)로 웹을 빌드하고 Ubuntu 24.04 LTS에서 Node.js 24로 API와 웹을 실행한다. 로컬에서도 저장소 루트에서 `docker build -t meetly-crm .`로 같은 이미지를 만들 수 있다.
-
-1. Render에 로그인하고 [배포 화면 열기](https://render.com/deploy?repo=https://github.com/JanooGwan/client-management-service)를 선택한다. 저장소가 보이지 않으면 Render GitHub 앱에 이 저장소 접근을 허용한다.
-2. `main`의 [render.yaml](render.yaml)을 사용한다. 웹과 PostgreSQL 모두 **Free**로 표시되는지 확인하고 배포한다. 기본 리전은 싱가포르다. DB 내부 주소는 자동 연결되며, 서버가 시작할 때 미적용 마이그레이션을 실행한다.
-3. 웹 서비스 상태가 **Live**가 되면 Render가 발급한 주소에서 로그인 화면을 열고 `/health`가 `{"status":"ok"}`를 반환하는지 확인한다.
-4. `meetly.kro.kr`의 DNS 관리 화면에서 해당 이름의 CNAME 대상을 웹 서비스의 실제 `….onrender.com` 호스트명으로 설정한다. 같은 이름에 이미 레코드가 있으면 현재 용도를 확인한다. Render의 **Settings → Custom Domains**에서 도메인을 검증하고 인증서 발급 후 `https://meetly.kro.kr`로 접속한다. [DNS 연결 안내](https://render.com/docs/configure-other-dns)
-
-무료 DB는 생성 30일 뒤 만료되고 관리형 백업을 제공하지 않는다. 무료 데모에는 가상 고객만 등록한다. 실데이터 도입 전에 보관 리전, 백업과 복구, 가입 대상을 결정한다. [Render 무료 플랜](https://render.com/docs/free)
-
-## GitHub Actions와 Render 자동 배포
+## GitHub Actions 검사
 
 `main`을 대상으로 하는 PR과 `main`에 올라온 커밋마다 GitHub Actions가 백엔드 타입 검사, 임시 PostgreSQL 17에서의 계정별 API 통합 테스트, 프론트엔드 타입 검사와 빌드를 실행한다. 결과와 실패한 단계는 [GitHub Actions](https://github.com/JanooGwan/client-management-service/actions/workflows/ci.yml)에서 확인한다.
 
-Render Blueprint를 저장소에 연결하면 웹 서비스는 `main`의 CI 검사가 통과한 커밋을 자동 배포한다. 기존 Blueprint를 수동으로 동기화하는 경우 **Manual Sync**로 변경을 적용한다. 웹 서비스를 직접 만들었다면 **Settings → Auto-Deploy → After CI Checks Pass**를 선택한다. 배포한 커밋과 결과는 Render 웹 서비스의 **Events**에서 확인할 수 있다. [Render 자동 배포 안내](https://render.com/docs/deploys#integrating-with-ci)
+로컬에서도 저장소 루트에서 `docker build -t meetly-crm .`로 같은 이미지를 만들 수 있다.
 
 ## 문서 안내
 
