@@ -9,7 +9,9 @@
         <service android:name=".MonthlyNotifications" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
+        <!-- Rotating, folding or attaching a keyboard must not reload the page and lose what was typed. -->
         <activity android:name=".MeetlyActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
