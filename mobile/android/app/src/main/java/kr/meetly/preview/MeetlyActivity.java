@@ -255,6 +255,8 @@ public class MeetlyActivity extends Activity {
     }
 
     private void deliver(JSONArray records) {
+        // Leaving "더 선택" keeps the contacts already chosen. The page still asks before saving them.
+        if (records == null && selected.length() > 0) records = selected;
         String id = pending;
         pending = null;
         selected = null;
