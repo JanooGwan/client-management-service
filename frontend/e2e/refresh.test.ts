@@ -40,3 +40,28 @@ test('자동으로 새로고침하는 동안 홈, 월간 일정, 알림 목록�
     await page.context().close();
   }
 });
+
+test('검색은 입력이 멈춘 뒤 한 번만 조회하고 지우면 바로 전체를 보여 준다', async t => {
+  const { api, open } = await start(t);
+  for (const name of ['가상 하나', '가상 둘', '가상 셋']) await api('POST', 'customers', { name });
+  const page = await open('customers');
+  await page.getByRole('link', { name: '가상 하나' }).waitFor();
+  const asked: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/customers') asked.push(url.searchParams.get('q') ?? '');
+  });
+  const box = page.getByLabel('이름 또는 전화번호 검색');
+  await box.pressSequentially('가상 하나', { delay: 30 });
+  await page.getByRole('link', { name: '가상 둘' }).waitFor({ state: 'detached' });
+  await page.getByRole('link', { name: '가상 하나' }).waitFor();
+  assert.deepEqual(asked, ['가상 하나']);
+  await page.getByRole('button', { name: '검색어 지우기' }).click();
+  await page.getByRole('link', { name: '가상 둘' }).waitFor();
+  assert.equal(await box.inputValue(), '');
+  // The button below the empty result resets the box from outside.
+  await box.fill('없는 고객');
+  await page.getByRole('button', { name: '전체 고객 보기' }).click();
+  await page.getByRole('link', { name: '가상 둘' }).waitFor();
+  assert.equal(await box.inputValue(), '');
+});
