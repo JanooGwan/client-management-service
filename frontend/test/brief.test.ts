@@ -1,4 +1,3 @@
-import "./wasm.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { prepareBrief, summarize } from "../src/brief.ts";
@@ -42,4 +41,11 @@ test("한글과 영문 대소문자가 섞여도 원문과 출처 순서를 유�
   const body = "햇빛. ABC 갱신. aBc 심사. 바람. abc 서류.";
   assert.deepEqual(brief([note(body)], now).summary.map(s => s.text),
     ["ABC 갱신.", "aBc 심사.", "abc 서류."]);
+});
+
+test("관련 없는 문장만 있으면 최근 문장을, 관련된 문장이 있으면 그 문장을 원래 순서로 고른다", () => {
+  const pick = (...lines: string[]) => summarize(lines.map(text => ({ text, consulted: "" }))).map(s => s.text);
+  assert.deepEqual(pick(), []);
+  assert.deepEqual(pick("가", "나", "다", "라"), ["가", "나", "다"]);
+  assert.deepEqual(pick("가", "서류 확인", "서류 제출", "나", "서류 전달"), ["서류 확인", "서류 제출", "서류 전달"]);
 });

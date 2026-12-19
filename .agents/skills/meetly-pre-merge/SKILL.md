@@ -13,7 +13,7 @@ description: Use when a user requests a Meetly merge into main, including "main 
 2. **gstack Review**. 설치된 `.agents/skills/gstack-review/SKILL.md`를 읽고 변경 전체와 리뷰 의견을 확인한다. 계정 경계, 동시 저장·삭제, DB 변경과 이전 버전 호환성, 실제 발송 가능성을 살핀다.
 3. **gstack QA**. `.agents/skills/gstack-qa/SKILL.md`를 읽고 격리된 환경에서 정상·실패 경로와 인접 기능을 검증한다. 가상 데이터만 사용한다. 계정별 API는 다른 계정으로도 확인하고 화면 변경은 휴대폰·태블릿·PC 크기에서 확인한다. 문자·메일·푸시는 모의 처리한다. 문서와 스킬은 링크, 트리거와 모의 요청으로 검증한다.
 4. **수정**. 기능 변경·버그 수정에는 Superpowers `test-driven-development`로 실패하는 테스트를 먼저 확인하고 최소 수정 후 재실행한다. 이미 작성된 코드의 TDD 여부는 근거가 있어야 기록한다. 작은 커밋으로 푸시하고 변경된 후보를 다시 리뷰하고 QA한다.
-5. **최종 검증**. Superpowers `verification-before-completion`을 읽고 실제 명령의 종료 코드와 결과를 확인한다. [CI](../../../.github/workflows/ci.yml)에 맞춰 백엔드 타입·PostgreSQL 테스트, Rust·웹 테스트와 빌드, 컨테이너 기동을 확인한다. 최신 PR의 GitHub Actions `Build and test` 성공과 모든 필수 검사·승인을 확인한다.
+5. **최종 검증**. Superpowers `verification-before-completion`을 읽고 실제 명령의 종료 코드와 결과를 확인한다. [CI](../../../.github/workflows/ci.yml)에 맞춰 백엔드 타입·PostgreSQL 테스트, 웹 테스트와 빌드, 컨테이너 기동을 확인한다. 최신 PR의 GitHub Actions `Build and test` 성공과 모든 필수 검사·승인을 확인한다.
 
 ## 중단과 재검증
 

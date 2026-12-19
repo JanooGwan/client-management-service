@@ -2,7 +2,6 @@ import { displayPhone } from "./phone";
 import { useRef, useState } from "react";
 import { FileCheck2, Upload } from "lucide-react";
 import { api } from "./data";
-import { loadCore } from "./core";
 import { type Entry, parseRoster } from "./roster";
 import { Modal, useAction } from "./ui";
 
@@ -24,7 +23,6 @@ export default function Reconcile({ close, done }: { close: () => void; done: (n
   const [selected, select] = useState<number[]>([]);
   const action = useAction();
   const compare = () => action.run(async () => {
-    await loadCore();
     const rows = parseRoster(text);
     const result = await api<Omit<Comparison, "rows">>(path, "POST", { rows });
     setDiff({ rows, ...result });

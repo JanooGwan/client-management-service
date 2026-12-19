@@ -1,5 +1,4 @@
-import { loadCore } from "./core";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { prepareBrief, summarize } from "./brief";
 import { dateTime, useRead, type Customer, type RecordItem } from "./data";
 import type { Edit } from "./Editor";
@@ -15,22 +14,10 @@ export default function ConsultationBrief({ customer, edit }: Props) {
   const notes = useRead<Note[]>(base + "/notes?limit=5", Date.parse(since));
   const info = useRead<Contracts>(base + "/messaging", Date.parse(since));
   const events = useRead<RecordItem[]>(base + "/events?limit=200&from=" + encodeURIComponent(since));
-  const { sentences, suggestions } = useMemo(
-    () => prepareBrief(notes.data ?? [], new Date(since)), [notes.data, since]);
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState("");
-  const needsRank = sentences.length > 3;
-  useEffect(() => {
-    if (!needsRank || ready || error) return;
-    let active = true;
-    loadCore().then(
-      () => { if (active) setReady(true); },
-      e => { if (active) setError(e.message); },
-    );
-    return () => { active = false; };
-  }, [needsRank, ready, error]);
-  const summary = useMemo(() => ready || !needsRank ? summarize(sentences) : null,
-    [ready, needsRank, sentences]);
+  const { summary, suggestions } = useMemo(() => {
+    const { sentences, suggestions } = prepareBrief(notes.data ?? [], new Date(since));
+    return { summary: summarize(sentences), suggestions };
+  }, [notes.data, since]);
   if (!notes.data || !info.data || !events.data)
     return <Status error={notes.error || info.error || events.error} retry={() => retry(new Date().toISOString())} />;
 
@@ -48,7 +35,7 @@ export default function ConsultationBrief({ customer, edit }: Props) {
 
       <h3>상담 메모 요약</h3>
       <small>이 기기에서 최근 메모 5건을 읽고 핵심 문장을 골라요. 메모를 외부 AI 서비스로 보내지 않아요.</small>
-      {!summary ? <Status error={error} retry={() => setError("")} /> : summary.length ? summary.map(s => (
+      {summary.length ? summary.map(s => (
         <blockquote key={s.text}>
           <small>{dateTime(s.consulted)}</small>
           <p>{s.text}</p>
