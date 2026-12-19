@@ -2,6 +2,7 @@ import MessageField, { MessageExample } from "./MessageField";
 import { useEffect, useState } from "react";
 import { Bell, CalendarDays, Plus } from "lucide-react";
 import { api, inDemo, useRead } from "./data";
+import { useAlertRefresh } from "./Notifications";
 import { Empty, Modal, Status, useAction } from "./ui";
 import "./monthly-messages.css";
 
@@ -462,6 +463,7 @@ function ArchivedAlerts({
   const { data, error } = useRead<(Schedule & { archived: boolean })[]>(
     "/api/monthly-attention",
     version,
+    true,
   );
   const action = useAction();
   if (error) return <Status error={error} retry={retry} />;
@@ -514,22 +516,10 @@ export default function MonthlyMessages({
   onDispatch: () => void;
   onPractice: (schedule: Schedule) => void;
 }) {
-  const [version, setVersion] = useState(0);
+  const { version, refresh } = useAlertRefresh();
   const [choice, setChoice] = useState<DialogChoice | "create" | null>(null);
   const [notice, setNotice] = useState("");
-  const { data, error } = useRead<Schedule[]>(schedulesPath, version);
-  const refresh = () => setVersion((old) => old + 1);
-  useEffect(() => {
-    const refreshVisible = () => {
-      if (!document.hidden) refresh();
-    };
-    const timer = window.setInterval(refreshVisible, 60_000);
-    document.addEventListener("visibilitychange", refreshVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshVisible);
-    };
-  }, []);
+  const { data, error } = useRead<Schedule[]>(schedulesPath, version, true);
   useEffect(() => {
     if (data && !version) document.querySelector(".monthly-row[data-highlight]")?.scrollIntoView({block:"center"});
   }, [data,version]);
@@ -538,7 +528,6 @@ export default function MonthlyMessages({
     window.dispatchEvent(new Event("meetly-monthly-updated"));
     setNotice(message);
     setChoice(null);
-    refresh();
   }
   return (
     <section className="monthly-messages" aria-labelledby="monthly-heading">

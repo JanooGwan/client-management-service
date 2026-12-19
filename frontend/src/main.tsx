@@ -17,7 +17,7 @@ import { Bell } from "lucide-react";
 
 function InboxLinks({ route }: { route: string }) {
   const { version } = useAlertRefresh();
-  const { data } = useRead<{unread:number; attention:number}>("/api/notifications?summary=true",version);
+  const { data } = useRead<{unread:number; attention:number}>("/api/notifications?summary=true",version,true);
   const count = data?.attention ?? 0;
   const unread = data?.unread ?? 0;
   return <>
