@@ -7,19 +7,25 @@ import { Status } from "./ui";
 type Props = { customer: Customer; edit: (value: Edit) => void };
 type Contracts = { contracts: { id: string; product: string; status: "active" | "cancelled" }[] };
 type Note = { body: string; consulted_at: string };
+const length = 30 * 60_000;
 
 export default function ConsultationBrief({ customer, edit }: Props) {
   const base = "/api/customers/" + customer.id;
   const [since, retry] = useState(() => new Date().toISOString());
   const notes = useRead<Note[]>(base + "/notes?limit=5", Date.parse(since));
   const info = useRead<Contracts>(base + "/messaging", Date.parse(since));
-  const events = useRead<RecordItem[]>(base + "/events?limit=200&from=" + encodeURIComponent(since));
+  const events = useRead<RecordItem[]>(base + "/events?limit=3&from=" + encodeURIComponent(since));
   const { summary, suggestions } = useMemo(() => {
     const { sentences, suggestions } = prepareBrief(notes.data ?? [], new Date(since));
     return { summary: summarize(sentences), suggestions };
   }, [notes.data, since]);
-  if (!notes.data || !info.data || !events.data)
-    return <Status error={notes.error || info.error || events.error} retry={() => retry(new Date().toISOString())} />;
+  // Suggestions are in time order. Look at every customer's events around them, not only this one's.
+  const period = suggestions.length ? new URLSearchParams({
+    limit: "200", from: suggestions[0].start, to: new Date(Date.parse(suggestions.at(-1)!.start) + length).toISOString(),
+  }) : null;
+  const busy = useRead<RecordItem[]>(period && "/api/events?" + period, Date.parse(since));
+  if (!notes.data || !info.data || !events.data || (period && !busy.data))
+    return <Status error={notes.error || info.error || events.error || busy.error} retry={() => retry(new Date().toISOString())} />;
 
   const upcoming = events.data;
   const contracts = info.data.contracts;
@@ -29,7 +35,7 @@ export default function ConsultationBrief({ customer, edit }: Props) {
       {contracts.length ? contracts.map(c => (
         <p key={c.id}>{c.product} · {c.status === "active" ? "유지" : "해지"}</p>
       )) : <p>등록된 계약이 없어요.</p>}
-      {upcoming.length ? upcoming.slice(0, 3).map(e => (
+      {upcoming.length ? upcoming.map(e => (
         <p key={e.id}><strong>{dateTime(e.starts_at!)}</strong> · {e.title}</p>
       )) : <p>다가오는 일정이 없어요.</p>}
 
@@ -46,14 +52,14 @@ export default function ConsultationBrief({ customer, edit }: Props) {
       {!suggestions.length && <p>메모에서 다음 일정을 찾지 못했어요. 메모에 ‘내일 오후 3시 갱신 상담’처럼 적어 보세요.</p>}
       {suggestions.map(s => {
         const start = Date.parse(s.start);
-        const end = start + 30 * 60_000;
-        const clash = upcoming.find(e => Date.parse(e.starts_at!) < end && Date.parse(e.ends_at!) > start);
+        const end = start + length;
+        const clash = busy.data?.find(e => Date.parse(e.starts_at!) < end && Date.parse(e.ends_at!) > start);
         return (
           <article key={s.start}>
             <strong>{dateTime(s.start)} · 30분</strong>
             <p>{s.text}</p>
             {s.defaultTime && <small>메모에서 시간을 찾지 못해 오전 10시(한국 시간)를 추천해요.</small>}
-            {clash && <p>같은 시간에 등록된 일정이 있어요 · {clash.title}</p>}
+            {clash && <p>같은 시간에 등록된 일정이 있어요 · {clash.customer_name} · {clash.title}</p>}
             {!clash && <button onClick={() => edit({ kind: "events", customer, draft: {
               title: /전화|연락|통화/.test(s.text) ? "후속 연락" : /서류/.test(s.text) ? "서류 확인" : "후속 상담", starts_at: s.start, ends_at: new Date(end).toISOString()
             } })}>일정 초안 확인</button>}
