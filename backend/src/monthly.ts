@@ -288,21 +288,19 @@ export async function runMonthlyWorker(pool: pg.Pool, transport?: SmsTransport |
 }
 
 export function startMonthlyWorker(pool: pg.Pool, transport?: SmsTransport | null) {
-  let pending: Promise<void> | undefined;
-  let resuming: Promise<void> | undefined;
+  const running = new Set<Promise<void>>();
   let stopping = false;
+  const track = (work: Promise<void>, message: string) => {
+    const done: Promise<void> = work.catch(error => logError(message, error)).finally(() => { running.delete(done); });
+    running.add(done);
+  };
   const tick = () => {
-    // A long interrupted send must not hold back other accounts' schedules.
-    resuming ??= resumeCampaigns(pool, transport, clock, () => stopping)
-      .catch(error => logError('중단된 문자 발송을 확인할 수 없습니다.', error))
-      .finally(() => { resuming = undefined; });
-    if (pending) return;
-    pending = runMonthlyWorker(pool, transport, clock, () => stopping)
-      .catch(error => logError('월간 문자 예약을 확인할 수 없습니다.', error))
-      .finally(() => { pending = undefined; });
+    // Runs may overlap, so one long send never holds back other accounts. Claims and leases prevent duplicates.
+    track(resumeCampaigns(pool, transport, clock, () => stopping), '중단된 문자 발송을 확인할 수 없습니다.');
+    track(runMonthlyWorker(pool, transport, clock, () => stopping), '월간 문자 예약을 확인할 수 없습니다.');
   };
   const timer = setInterval(tick, 30_000);
   timer.unref();
   tick();
-  return { async stop() { stopping = true; clearInterval(timer); await Promise.all([pending, resuming]); } };
+  return { async stop() { stopping = true; clearInterval(timer); await Promise.all(running); } };
 }

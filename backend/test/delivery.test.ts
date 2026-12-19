@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.ts';
 import { connect, migrate } from '../src/db.ts';
 import { resumeCampaigns, type SmsTransport } from '../src/dispatch.ts';
-import { runMonthlyWorker } from '../src/monthly.ts';
+import { runMonthlyWorker, startMonthlyWorker } from '../src/monthly.ts';
 import { existingAccount } from './account.ts';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -226,6 +226,35 @@ test('월간 발송이 중간에 멈춰도 남은 번호를 보낸 뒤 결과를
   await first;
   assert.deepEqual(sent, numbers);
   assert.equal(await state(), 'dispatched');
+});
+
+test('한 계정의 긴 발송이 끝나지 않아도 다른 계정의 월간 문자를 다음 확인 때 보낸다', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { db, sent, transport, owner, book, holdAt } = await setup(t, 1);
+  const other = await book('other@example.invalid', '01000009002');
+  await other.customer('01000000009');
+  // The worker reads the real clock, so both messages are due this minute.
+  const approve = (accountId: string) => db.query(`WITH added AS (
+      INSERT INTO monthly_schedules(account_id,name,day,send_time,mode,purpose)
+      SELECT $1,'가상 일정',extract(day FROM kst),date_trunc('minute',kst)::time,'automatic','notice'
+      FROM (SELECT now() AT TIME ZONE 'Asia/Seoul' AS kst) clock RETURNING id)
+    INSERT INTO monthly_occurrences(account_id,schedule_id,month,body,approved_at)
+    SELECT $1,id,to_char(now() AT TIME ZONE 'Asia/Seoul','YYYY-MM'),'가상 안내',now()-interval '1 hour' FROM added`, [accountId]);
+  await approve(owner.id);
+  const stuck = holdAt('01000000001');
+  const worker = startMonthlyWorker(db, transport);
+  try {
+    await stuck.waiting;
+    await approve(other.id);
+    t.mock.timers.tick(30_000);
+    for (let i = 0; i < 100 && sent.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(sent, ['01000000001', '01000000009']);
+  } finally {
+    stuck.release();
+    await worker.stop();
+  }
+  const { rows } = await db.query('SELECT status FROM monthly_occurrences');
+  assert.deepEqual(rows.map(row => row.status), ['dispatched', 'dispatched']);
 });
 
 test('보류된 월간 문구를 그대로 다시 승인하면 한 시간 안에는 자동으로 보낸다', async t => {
