@@ -19,13 +19,20 @@ function suggest(line: Sentence, now: Date): Suggestion | undefined {
   } else {
     base.setUTCDate(base.getUTCDate() + (date === "내일" ? 1 : date === "모레" ? 2 : 0));
   }
-  const times = [...text.matchAll(/(?:(오전|오후|새벽|아침)에?)?\s*(?<!\d)(\d{1,2})(?:\s*시(?!간)(?:\s*(반|\d{1,2}(?!\d|\s*시))\s*분?)?|:(\d{2}))/g)];
+  const times = [...text.matchAll(/(?:(오전|오후|새벽|아침|저녁|밤)에?)?\s*(?<!\d)(\d{1,2})(?:\s*시(?!간)(?:\s*(반|\d{1,2}(?!\d|\s*시))\s*분?)?|:(\d{2}))/g)];
   if (times.length > 1) return;
   const time = times[0];
   let hour = time ? +time[2] : 10;
   const minute = time?.[3] === "반" ? 30 : Number(time?.[3] ?? time?.[4] ?? 0);
-  if (hour > 23 || minute > 59 || (time?.[1] && (hour < (time[1] === "새벽" ? 0 : 1) || hour > 12))) return;
-  if (time?.[1]) hour = hour % 12 + (time[1] === "오후" ? 12 : 0);
+  if (hour > 23 || minute > 59) return;
+  if (time?.[1] === "저녁" || time?.[1] === "밤") {
+    // "밤 12시" and "밤 1시" may mean the next day, so suggest nothing. "저녁 19:00" is already on a 24-hour clock.
+    if (hour < (time[1] === "밤" ? 6 : 1) || hour === 12) return;
+    if (hour < 12) hour += 12;
+  } else if (time?.[1]) {
+    if (hour < (time[1] === "새벽" ? 0 : 1) || hour > 12) return;
+    hour = hour % 12 + (time[1] === "오후" ? 12 : 0);
+  }
   // "3시" in a consultation note means the afternoon. "03:00" is already on a 24-hour clock.
   else if (time && /^[1-7]$/.test(time[2])) hour += 12;
   const start = base.setUTCHours(hour, minute, 0, 0) - kst;
