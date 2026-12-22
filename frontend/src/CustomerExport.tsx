@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { api, current, type Customer } from "./data";
 import { deviceRequest, hasDevice } from "./device";
@@ -18,6 +18,8 @@ export default function CustomerExport({ query, filtered }: { query: string; fil
   const [notice, setNotice] = useState("");
   const action = useAction();
   const close = () => { if (!action.busy) setOpen(false); };
+  // The result was for the previous search. An open dialog stays and saves the new one.
+  useEffect(() => setNotice(""), [query]);
 
   async function save() {
     const token = current()?.token;

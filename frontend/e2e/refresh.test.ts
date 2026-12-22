@@ -104,3 +104,23 @@ test('승인한 뒤 목록이 갱신될 때까지 이전 문구로 수정하거�
   await edit.click();
   assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), '새 문구');
 });
+
+test('검색어를 넣자마자 연 엑셀 내보내기 창이 닫히지 않고 새 검색어로 저장한다', async t => {
+  const { api, open } = await start(t);
+  for (const name of ['가상 하나', '가상 둘']) await api('POST', 'customers', { name });
+  const page = await open('customers');
+  await page.getByRole('link', { name: '가상 둘' }).waitFor();
+  // Both steps in one task, so the export always opens before the search is applied.
+  await page.getByLabel('이름 또는 전화번호 검색').evaluate((box: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '가상 하나');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    [...document.querySelectorAll('button')].find(button => button.textContent!.includes('엑셀 내보내기'))!.click();
+  });
+  await page.getByRole('link', { name: '가상 둘' }).waitFor({ state: 'detached' });
+  await page.getByRole('link', { name: '가상 하나' }).waitFor({ state: 'attached' });
+  assert.equal(await page.getByRole('dialog').count(), 1);
+  const asked = page.waitForRequest(request => new URL(request.url()).pathname === '/api/customers/export');
+  await page.getByRole('button', { name: '엑셀 파일 저장' }).click();
+  assert.equal(new URL((await asked).url()).searchParams.get('q'), '가상 하나');
+  await page.getByText('고객 1명의 엑셀 파일을 만들었어요.').waitFor();
+});
