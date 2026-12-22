@@ -7,7 +7,30 @@ import { Status } from "./ui";
 type Props = { customer: Customer; edit: (value: Edit) => void };
 type Contracts = { contracts: { id: string; product: string; status: "active" | "cancelled" }[] };
 type Note = { body: string; consulted_at: string };
+type Suggested = ReturnType<typeof prepareBrief>["suggestions"][number];
 const length = 30 * 60_000;
+
+/** Looks at every customer's events during the suggested half hour, not only this one's. */
+function Suggestion({ suggestion: s, customer, edit }: Props & { suggestion: Suggested }) {
+  const [attempt, retry] = useState(0);
+  const start = Date.parse(s.start);
+  const end = new Date(start + length).toISOString();
+  const { data, error } = useRead<RecordItem[]>("/api/events?" + new URLSearchParams({ limit: "200", from: s.start, to: end }), attempt);
+  // The list also has events that end exactly when this one starts.
+  const clash = data?.find(e => Date.parse(e.ends_at!) > start);
+  return (
+    <article>
+      <strong>{dateTime(s.start)} · 30분</strong>
+      <p>{s.text}</p>
+      {s.defaultTime && <small>메모에서 시간을 찾지 못해 오전 10시(한국 시간)를 추천해요.</small>}
+      {!data && <Status error={error} retry={() => retry(n => n + 1)} />}
+      {clash && <p>같은 시간에 등록된 일정이 있어요 · {clash.customer_name} · {clash.title}</p>}
+      {data && !clash && <button onClick={() => edit({ kind: "events", customer, draft: {
+        title: /전화|연락|통화/.test(s.text) ? "후속 연락" : /서류/.test(s.text) ? "서류 확인" : "후속 상담", starts_at: s.start, ends_at: end
+      } })}>일정 초안 확인</button>}
+    </article>
+  );
+}
 
 export default function ConsultationBrief({ customer, edit }: Props) {
   const base = "/api/customers/" + customer.id;
@@ -19,13 +42,8 @@ export default function ConsultationBrief({ customer, edit }: Props) {
     const { sentences, suggestions } = prepareBrief(notes.data ?? [], new Date(since));
     return { summary: summarize(sentences), suggestions };
   }, [notes.data, since]);
-  // Suggestions are in time order. Look at every customer's events around them, not only this one's.
-  const period = suggestions.length ? new URLSearchParams({
-    limit: "200", from: suggestions[0].start, to: new Date(Date.parse(suggestions.at(-1)!.start) + length).toISOString(),
-  }) : null;
-  const busy = useRead<RecordItem[]>(period && "/api/events?" + period, Date.parse(since));
-  if (!notes.data || !info.data || !events.data || (period && !busy.data))
-    return <Status error={notes.error || info.error || events.error || busy.error} retry={() => retry(new Date().toISOString())} />;
+  if (!notes.data || !info.data || !events.data)
+    return <Status error={notes.error || info.error || events.error} retry={() => retry(new Date().toISOString())} />;
 
   const upcoming = events.data;
   const contracts = info.data.contracts;
@@ -50,22 +68,7 @@ export default function ConsultationBrief({ customer, edit }: Props) {
 
       <h3>다음 일정 추천</h3>
       {!suggestions.length && <p>메모에서 다음 일정을 찾지 못했어요. 메모에 ‘내일 오후 3시 갱신 상담’처럼 적어 보세요.</p>}
-      {suggestions.map(s => {
-        const start = Date.parse(s.start);
-        const end = start + length;
-        const clash = busy.data?.find(e => Date.parse(e.starts_at!) < end && Date.parse(e.ends_at!) > start);
-        return (
-          <article key={s.start}>
-            <strong>{dateTime(s.start)} · 30분</strong>
-            <p>{s.text}</p>
-            {s.defaultTime && <small>메모에서 시간을 찾지 못해 오전 10시(한국 시간)를 추천해요.</small>}
-            {clash && <p>같은 시간에 등록된 일정이 있어요 · {clash.customer_name} · {clash.title}</p>}
-            {!clash && <button onClick={() => edit({ kind: "events", customer, draft: {
-              title: /전화|연락|통화/.test(s.text) ? "후속 연락" : /서류/.test(s.text) ? "서류 확인" : "후속 상담", starts_at: s.start, ends_at: new Date(end).toISOString()
-            } })}>일정 초안 확인</button>}
-          </article>
-        );
-      })}
+      {suggestions.map(s => <Suggestion key={s.start} suggestion={s} customer={customer} edit={edit} />)}
       {!!suggestions.length && <small>메모에 적힌 날짜는 한국 시간을 기준으로 계산했어요. 저장 전에 날짜와 시간을 확인하세요.</small>}
     </section>
   );

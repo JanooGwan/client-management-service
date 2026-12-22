@@ -124,3 +124,21 @@ test('검색어를 넣자마자 연 엑셀 내보내기 창이 닫히지 않고 
   assert.equal(new URL((await asked).url()).searchParams.get('q'), '가상 하나');
   await page.getByText('고객 1명의 엑셀 파일을 만들었어요.').waitFor();
 });
+
+test('추천한 날짜 사이에 일정이 많아도 뒤쪽 추천의 겹치는 일정을 알려 준다', async t => {
+  const { db, account, api, open } = await start(t);
+  const { id } = await api('POST', 'customers', { name: '가상 하나' });
+  const kst = 9 * 3_600_000, day = 86_400_000;
+  const date = (days: number) => new Date(Date.now() + kst + days * day).toISOString().slice(0, 10);
+  const [first, last] = [date(2), date(40)];
+  await db.query(`INSERT INTO events(account_id,customer_id,title,starts_at,ends_at)
+    SELECT $1,$2,'사이 일정',at,at+interval '30 minutes'
+    FROM generate_series($3::timestamptz,$3::timestamptz+interval '200 hours',interval '1 hour') at`, [account, id, date(3) + 'T00:00:00+09:00']);
+  await api('POST', `customers/${id}/events`, { title: '뒤쪽 상담', starts_at: last + 'T15:00:00+09:00', ends_at: last + 'T15:30:00+09:00' });
+  await api('POST', `customers/${id}/notes`, { body: `${first} 오후 3시 전화 예정.\n${last} 오후 3시 갱신 상담 예정.`, consulted_at: new Date().toISOString() });
+  const page = await open('customer/' + id);
+  await page.getByRole('button', { name: '타임라인', exact: true }).click();
+  await page.getByRole('button', { name: '상담 요약·일정 추천' }).click();
+  await page.getByText('같은 시간에 등록된 일정이 있어요 · 가상 하나 · 뒤쪽 상담').waitFor();
+  assert.equal(await page.getByRole('button', { name: '일정 초안 확인' }).count(), 1);
+});
