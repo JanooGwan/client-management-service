@@ -103,6 +103,20 @@ test('월간 문구 승인, 수동 발송과 자동 예약', async t => {
     assert.equal((await request('GET', '/api/notifications', 200, owner.token)).items.length, 0);
     const approved = await request('PUT', items[1].approval, 200, owner.token, copy);
     assert.equal(approved.state, 'reminder');
+    // Approving this month's text only allows sending by hand, even within the hour after the time.
+    time = '2028-04-10T09:40:00+09:00';
+    const fresh = await create({ day: 10 });
+    assert.equal((await request('PUT', fresh.approval, 200, owner.token, copy)).state, 'next_month');
+    await run();
+    assert.equal((await request('GET', base, 200, owner.token)).find((s: { id: string }) => s.id === fresh.s.id).batch_id, null);
+    assert.deepEqual((await request('GET', inbox, 200, owner.token)).map((s: { id: string }) => s.id), [items[1].s.id]);
+    const recipient = await customer(owner.token, '0410');
+    sent.length = 0;
+    assert.equal((await request('POST', fresh.send, 200, owner.token, { expectedBody: copy.body })).state, 'dispatched');
+    assert.deepEqual(sent, ['01000000410']);
+    sent.length = 0;
+    await request('PATCH', recipient, 200, owner.token, { status: 'cancelled' });
+    await request('DELETE', fresh.path, 204, owner.token);
     time = '2028-05-10T12:00:00+09:00';
     const [late] = await request('GET', inbox, 200, owner.token);
     assert.equal(late.month, '2028-05');

@@ -235,8 +235,8 @@ test('한 계정의 긴 발송이 끝나지 않아도 다른 계정의 월간 �
   await other.customer('01000000009');
   // The worker reads the real clock, so both messages are due this minute.
   const approve = (accountId: string) => db.query(`WITH added AS (
-      INSERT INTO monthly_schedules(account_id,name,day,send_time,mode,purpose)
-      SELECT $1,'가상 일정',extract(day FROM kst),date_trunc('minute',kst)::time,'automatic','notice'
+      INSERT INTO monthly_schedules(account_id,name,day,send_time,mode,purpose,created_at)
+      SELECT $1,'가상 일정',extract(day FROM kst),date_trunc('minute',kst)::time,'automatic','notice',now()-interval '2 hours'
       FROM (SELECT now() AT TIME ZONE 'Asia/Seoul' AS kst) clock RETURNING id)
     INSERT INTO monthly_occurrences(account_id,schedule_id,month,body,approved_at)
     SELECT $1,id,to_char(now() AT TIME ZONE 'Asia/Seoul','YYYY-MM'),'가상 안내',now()-interval '1 hour' FROM added`, [accountId]);

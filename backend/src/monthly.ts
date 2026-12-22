@@ -60,7 +60,8 @@ function scheduleView(row: Row, month: string, now: Date) {
     hold_reason = row.hold_reason;
   } else if (row.status !== 'processing' && row.status !== 'dispatched' && elapsed >= 0) {
     // Added after this month's time, so nothing was missed. The advisor can still approve and send by hand.
-    if (!row.status && row.created_at > due) state = 'next_month';
+    // An approved automatic one must not become 'approved' here, or the worker would send it within the hour.
+    if (row.created_at > due && (!row.status || row.mode === 'automatic')) state = 'next_month';
     else if (row.mode === 'reminder') state = 'reminder';
     else if (!row.approved_at || row.approved_at > due) {
       state = 'held';
