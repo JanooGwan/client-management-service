@@ -3,12 +3,13 @@ import { test } from 'node:test';
 import type { Page } from 'playwright-core';
 import { start } from './app.ts';
 
-/** Holds answers for one path until released, so the screen can be checked while a refresh is running. */
+/** Holds answers for one list until released, so the screen can be checked while a refresh is running. The header's summary is not the list. */
 async function hold(page: Page, path: string) {
   let release!: () => void, reached!: () => void;
   const until = new Promise<void>(resolve => { release = resolve; });
   const waiting = new Promise<void>(resolve => { reached = resolve; });
-  await page.route('**' + path + '*', async route => { reached(); await until; await route.continue(); });
+  await page.route(url => url.pathname === path && !url.searchParams.has('summary'),
+    async route => { reached(); await until; await route.continue(); });
   return { waiting, release };
 }
 
