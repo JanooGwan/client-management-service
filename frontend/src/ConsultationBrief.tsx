@@ -15,9 +15,9 @@ function Suggestion({ suggestion: s, customer, edit }: Props & { suggestion: Sug
   const [attempt, retry] = useState(0);
   const start = Date.parse(s.start);
   const end = new Date(start + length).toISOString();
-  const { data, error } = useRead<RecordItem[]>("/api/events?" + new URLSearchParams({ limit: "200", from: s.start, to: end }), attempt);
-  // The list also has events that end exactly when this one starts.
-  const clash = data?.find(e => Date.parse(e.ends_at!) > start);
+  // The list includes events that end exactly at "from". One millisecond later leaves only real overlaps.
+  const { data, error } = useRead<RecordItem[]>("/api/events?" + new URLSearchParams({ limit: "1", from: new Date(start + 1).toISOString(), to: end }), attempt);
+  const clash = data?.[0];
   return (
     <article>
       <strong>{dateTime(s.start)} · 30분</strong>
