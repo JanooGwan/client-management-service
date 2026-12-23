@@ -1,5 +1,5 @@
 import { createHmac, randomInt } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import nodemailer from 'nodemailer';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -69,6 +69,22 @@ async function requestCode(pool: pg.Pool, mail: Mailer, purpose: Purpose, email:
   void mail.send(email, purpose, code).catch(error => logError('인증 메일을 전송할 수 없습니다.', error));
 }
 
+const address = credentials.pick({ email: true });
+/** Limits codes per address to 5 an hour. Unknown addresses count too, so the answer reveals nothing. */
+function addressLimit(app: FastifyInstance, purpose: Purpose) {
+  const limiter = app.createRateLimit({
+    max: 5, timeWindow: '1 hour',
+    keyGenerator: req => purpose + ':' + digest(address.parse(req.body).email)
+  });
+  return async (req: FastifyRequest, reply: FastifyReply) => {
+    const limit = await limiter(req);
+    if (limit.isAllowed || !limit.isExceeded) return false;
+    reply.header('Retry-After', Math.max(1, limit.ttlInSeconds))
+      .code(429).send({ error: '인증번호 요청이 많아요. 잠시 후 다시 시도해 주세요.' });
+    return true;
+  };
+}
+
 const signupInput = credentials.extend({
   code: codeField,
   passwordConfirm: credentials.shape.password
@@ -101,19 +117,11 @@ async function register(pool: pg.Pool, mail: Mailer, data: z.infer<typeof signup
 }
 
 export function registrationRoutes(app: FastifyInstance, pool: pg.Pool, mail: Mailer | null) {
-  const address = credentials.pick({ email: true });
-  const addressLimit = app.createRateLimit({
-    max: 5, timeWindow: '1 hour',
-    keyGenerator: req => 'signup:' + digest(address.parse(req.body).email)
-  });
+  const tooMany = addressLimit(app, 'signup');
   app.post('/auth/register/request', limited, async (req, reply) => {
     const { email } = address.parse(req.body);
     if (!mail) return reply.code(503).send(unavailable);
-    const limit = await addressLimit(req);
-    if (!limit.isAllowed && limit.isExceeded) {
-      return reply.header('Retry-After', Math.max(1, limit.ttlInSeconds))
-        .code(429).send({ error: '인증번호 요청이 많아요. 잠시 후 다시 시도해 주세요.' });
-    }
+    if (await tooMany(req, reply)) return reply;
     await requestCode(pool, mail, 'signup', email);
     return reply.code(202).send({});
   });
@@ -156,9 +164,11 @@ async function confirm(pool: pg.Pool, mail: Mailer, purpose: 'verify' | 'reset',
 }
 
 export function recoveryRoutes(app: FastifyInstance, pool: pg.Pool, mail: Mailer | null) {
+  const tooMany = addressLimit(app, 'reset');
   app.post('/auth/reset/request', limited, async (req, reply) => {
-    const { email } = credentials.pick({ email: true }).parse(req.body);
+    const { email } = address.parse(req.body);
     if (!mail) return reply.code(503).send(unavailable);
+    if (await tooMany(req, reply)) return reply;
     await requestCode(pool, mail, 'reset', email);
     return reply.code(202).send({});
   });

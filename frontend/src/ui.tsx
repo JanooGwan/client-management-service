@@ -24,26 +24,41 @@ export function Brand() {
 export function SearchBox({
   value,
   change,
+  typed,
   label = "이름 또는 전화번호 검색",
 }: {
   value: string;
   change: (v: string) => void;
+  /** Gets the text at once, without waiting for typing to stop. */
+  typed?: (v: string) => void;
   label?: string;
 }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  useEffect(() => {
+    if (text === value) return;
+    const timer = window.setTimeout(() => change(text), 250);
+    return () => window.clearTimeout(timer);
+    // Only typing restarts the wait. A refresh of the list around it must not.
+  }, [text]);
+  useEffect(() => typed?.(text), [text]);
   return (
     <label className="search">
       <Search size={18} />
       <input
         aria-label={label}
         placeholder={label}
-        value={value}
-        onChange={(e) => change(e.target.value)}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
       />
-      {value && (
+      {text && (
         <button
           type="button"
           aria-label="검색어 지우기"
-          onClick={() => change("")}
+          onClick={() => {
+            setText("");
+            change("");
+          }}
         >
           <X size={16} />
         </button>

@@ -1,4 +1,3 @@
-import "./wasm.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { prepareBrief, summarize } from "../src/brief.ts";
@@ -42,4 +41,38 @@ test("한글과 영문 대소문자가 섞여도 원문과 출처 순서를 유�
   const body = "햇빛. ABC 갱신. aBc 심사. 바람. abc 서류.";
   assert.deepEqual(brief([note(body)], now).summary.map(s => s.text),
     ["ABC 갱신.", "aBc 심사.", "abc 서류."]);
+});
+
+test("관련 없는 문장만 있으면 최근 문장을, 관련된 문장이 있으면 그 문장을 원래 순서로 고른다", () => {
+  const pick = (...lines: string[]) => summarize(lines.map(text => ({ text, consulted: "" }))).map(s => s.text);
+  assert.deepEqual(pick(), []);
+  assert.deepEqual(pick("가", "나", "다", "라"), ["가", "나", "다"]);
+  assert.deepEqual(pick("가", "서류 확인", "서류 제출", "나", "서류 전달"), ["서류 확인", "서류 제출", "서류 전달"]);
+});
+
+test("연말에 적은 새해 날짜는 다음 해로 읽고 조금 지난 날짜는 다음 해로 넘기지 않는다", () => {
+  const starts = (body: string, consulted: string, at: string) =>
+    brief([note(body, consulted)], new Date(at)).suggestions.map(s => s.start);
+  const december = ["2026-12-20T03:00:00Z", "2026-12-20T04:00:00Z"] as const;
+  assert.deepEqual(starts("1월 5일 오후 2시 갱신 상담 예정.", ...december), ["2027-01-05T05:00:00.000Z"]);
+  assert.deepEqual(starts("2월 29일 갱신 상담 예정.", "2027-12-20T03:00:00Z", "2027-12-20T04:00:00Z"), ["2028-02-29T01:00:00.000Z"]);
+  assert.deepEqual(starts("12월 10일 전화함.", ...december), []);
+  assert.deepEqual(starts("2026년 1월 5일 상담함.", ...december), []);
+});
+test("‘2시간’처럼 길이를 적은 말은 시각으로 읽지 않는다", () => {
+  const at = (body: string) => brief([note(body)], now).suggestions.map(s => [s.start, s.defaultTime]);
+  assert.deepEqual(at("12월 15일 2시간 상담 예정."), [["2026-12-15T01:00:00.000Z", true]]);
+  assert.deepEqual(at("12월 15일 오후 3시 2시간 상담 예정."), [["2026-12-15T06:00:00.000Z", false]]);
+});
+test("오전·오후 없이 적은 1~7시는 오후로 읽고, 새벽·아침이나 03:00처럼 적은 시각은 그대로 둔다", () => {
+  const cases = { "3시": "06:00", "3시 반": "06:30", "3:30": "06:30", "7시": "10:00", "8시": "23:00", "12시": "03:00", "15시": "06:00",
+    "오전 3시": "18:00", "새벽 3시": "18:00", "아침 7시": "22:00", "03:00": "18:00",
+    "아침에 7시": "22:00", "새벽에 3시": "18:00", "오전에 3시": "18:00", "새벽 00:30": "15:30", "새벽 0시": "15:00", "새벽 12시 30분": "15:30",
+    "저녁 6시": "09:00", "저녁 8시": "11:00", "저녁에 8시 반": "11:30", "밤 9시": "12:00", "밤 11:30": "14:30", "저녁 19:00": "10:00", "밤 21시": "12:00" };
+  for (const [time, utc] of Object.entries(cases))
+    assert.equal(brief([note(`12월 20일 ${time} 갱신 상담 예정.`)], now).suggestions[0].start.slice(11, 16), utc, time);
+});
+test("그날인지 다음 날인지 알 수 없는 밤 12시와 밤 1시는 추천하지 않는다", () => {
+  for (const time of ["밤 12시", "밤 1시", "밤 00:30", "저녁 12시"])
+    assert.deepEqual(brief([note(`12월 20일 ${time} 갱신 상담 예정.`)], now).suggestions, [], time);
 });

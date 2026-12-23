@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { TestContext } from 'node:test';
 import { chromium, type Page } from 'playwright-core';
 import { buildApp } from '../../backend/src/app.ts';
 import { connect, migrate } from '../../backend/src/db.ts';
+import { serveWeb } from '../../backend/src/web.ts';
 import { existingAccount } from '../../backend/test/account.ts';
 
-const backend = createRequire(new URL('../../backend/package.json', import.meta.url));
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error('테스트용 PostgreSQL의 TEST_DATABASE_URL이 필요합니다.');
 
@@ -20,7 +19,7 @@ export async function start(t: TestContext) {
   await migrate(db);
   const sent: string[] = [];
   const app = await buildApp(db, { async send(message) { sent.push(message.to); return 'accepted'; } }, undefined, undefined, null);
-  await app.register(backend('@fastify/static'), { root: fileURLToPath(new URL('../dist/', import.meta.url)) });
+  await serveWeb(app, fileURLToPath(new URL('../dist/', import.meta.url)));
   const address = await app.listen({ port: 0, host: '127.0.0.1' });
   const browser = await chromium.launch({ channel: process.env.E2E_BROWSER ?? (process.platform === 'win32' ? 'msedge' : 'chrome') });
   t.after(async () => {

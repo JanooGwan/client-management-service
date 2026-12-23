@@ -232,6 +232,11 @@ public class MeetlyActivity extends Activity {
             return;
         }
         if (request != PICK_PHONE || pending == null) return;
+        // Leaving "더 선택" keeps the contacts already chosen. Cancelling the confirmation below still drops them all.
+        if (result == RESULT_CANCELED && selected.length() > 0) {
+            deliver(selected);
+            return;
+        }
         Uri contact = data == null ? null : data.getData();
         if (result != RESULT_OK || contact == null || !"content".equals(contact.getScheme()) ||
                 !ContactsContract.AUTHORITY.equals(contact.getAuthority())) {

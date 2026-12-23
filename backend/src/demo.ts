@@ -35,8 +35,10 @@ async function seed(db: pg.PoolClient, id: string) {
       WHEN n<=26 THEN '광고 문자 수신 거부 확인.' ELSE '상담 중. 다음 상담에서 상품 비교 예정.' END,
       CASE WHEN n<=15 THEN now()-n*interval '7 days' ELSE now() END
     FROM sample WHERE n<30`, [id]);
-  await db.query(`INSERT INTO monthly_schedules (account_id,name,day,send_time,mode,purpose)
-    VALUES ($1,'월간 사은품 안내',20,'10:00','reminder','promotion')`, [id]);
+  // Dated to the start of this month, so the sample still asks for this month's message after the 20th.
+  await db.query(`INSERT INTO monthly_schedules (account_id,name,day,send_time,mode,purpose,created_at)
+    VALUES ($1,'월간 사은품 안내',20,'10:00','reminder','promotion',
+      date_trunc('month', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul')`, [id]);
 }
 
 export function demoRoutes(app: FastifyInstance, pool: pg.Pool) {

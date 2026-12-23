@@ -47,7 +47,7 @@ export default function DirectoryFilters({ filters, change, version, q, refresh,
         refresh();
       }} />
       <Duplicates version={version} done={done} />
-      <CustomerExport key={JSON.stringify([q, filters])} query={new URLSearchParams({ q, ...filters }).toString()} filtered={!!q.trim() || Object.keys(filters).some(key => key !== "sort")} />
+      <CustomerExport query={new URLSearchParams({ q, ...filters }).toString()} filtered={!!q.trim() || Object.keys(filters).some(key => key !== "sort")} />
       {expanded && <div className="filter-fields">
         {(["group","tag"] as const).map(kind => <label key={kind}>{kind === "group" ? "그룹" : "태그"}
           <select className="native-picker" {...field(kind === "group" ? "groupId" : "tagId")} disabled={!labels.data}>

@@ -1,4 +1,3 @@
-import "./wasm.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseRoster } from "../src/roster.ts";
@@ -26,4 +25,13 @@ test("200행까지 원래 순서와 따옴표를 유지하며 길이는 UTF-16 �
 test("허용하지 않은 열과 잘못된 따옴표는 원문을 노출하지 않고 거부한다", () => {
   for (const line of ['가상,01,"상품"외,유지', '가상,01,상품,해지,비고', '가상\t01\t상품\t해지\t비고'])
     assert.throws(() => parseRoster(line), e => e instanceof Error && e.message.startsWith("1행") && !e.message.includes("가상"));
+});
+
+test("줄바꿈 방식이 섞이고 탭과 쉼표 행이 함께 있어도 같은 칸으로 읽는다", () => {
+  assert.deepEqual(parseRoster('\uFEFF이름,전화번호,상품,상태\r\n가,01,"나,""다""",유지\r라\t02\t 마 \t해지'), [
+    { name: "가", phone: "01", product: '나,"다"', status: "active" },
+    { name: "라", phone: "02", product: "마", status: "cancelled" },
+  ]);
+  for (const line of ["가,01,예시,유지,", '가,01,"예시,유지', '가,01,예"시,유지'])
+    assert.throws(() => parseRoster("\r\n\n" + line), /^Error: 3행/);
 });

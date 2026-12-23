@@ -1,11 +1,12 @@
 import { AccountEmail } from "./AccountEmail";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowUpRight, Check } from "lucide-react";
 import PushSettings from "./PushSettings";
 import { hasDevice } from "./device";
 import { api, inDemo, localInput, useRead, type RecordItem, type Session } from "./data";
 import { Demo } from "./Demo";
 import { dueFormat, stateLabels, type Schedule } from "./MonthlyMessages";
+import { useAlertRefresh } from "./Notifications";
 import { Pages, Status, useAction } from "./ui";
 import "./home.css";
 
@@ -21,7 +22,7 @@ function DailyList({ day, version, refresh }: ReadProps & { day?: string }) {
   const end = new Date(start);
   end.setDate(end.getDate() + 1);
   const path = day ? "/api/events?from=" + start.toISOString() + "&to=" + end.toISOString() + "&" : "/api/open-tasks?";
-  const { data, error } = useRead<RecordItem[]>(path + "limit=" + (size + 1) + "&offset=" + page * size, version);
+  const { data, error } = useRead<RecordItem[]>(path + "limit=" + (size + 1) + "&offset=" + page * size, version, true);
   return (
     <section className={day ? "today-list" : "home-tasks"}>
       <h2>{day ? <a href="#events">오늘 일정 <ArrowUpRight size={19} /></a> : "남은 할 일"}</h2>
@@ -50,13 +51,13 @@ function DailyList({ day, version, refresh }: ReadProps & { day?: string }) {
 
 function Estimate({ schedule, version }: { schedule: Schedule; version: number }) {
   const { data, error } = useRead<{ count: number }>(
-    "/api/monthly-schedules/" + schedule.id + "/" + schedule.month + "/preview", version,
+    "/api/monthly-schedules/" + schedule.id + "/" + schedule.month + "/preview", version, true,
   );
   return <span>{data ? "예상 수신 번호 " + data.count + "개" : error ? "대상 확인 필요" : "대상 확인 중"}</span>;
 }
 
 function Monthly({ version, refresh }: ReadProps) {
-  const { data, error } = useRead<Schedule[]>("/api/monthly-schedules", version);
+  const { data, error } = useRead<Schedule[]>("/api/monthly-schedules", version, true);
   const rows = data?.slice().sort((a, b) => Number(b.attention) - Number(a.attention) || a.due_at.localeCompare(b.due_at));
   return (
     <section className="home-month">
@@ -78,16 +79,7 @@ function Monthly({ version, refresh }: ReadProps) {
 }
 
 export default function Home({ user }: { user: Session }) {
-  const [version, setVersion] = useState(0);
-  const refresh = () => setVersion(n => n + 1);
-  useEffect(() => {
-    const timer = window.setInterval(refresh, 60000);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-    };
-  }, []);
+  const { version, refresh } = useAlertRefresh();
   const day = localInput().slice(0, 10);
   return (
     <main className="workspace advisor-home">

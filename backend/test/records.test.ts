@@ -198,3 +198,14 @@ test('첫 저장의 응답이 끊긴 사이 다른 곳에서 고친 내용은 �
   await owner('POST', `${mine}/contracts?id=${contract}`, { product: '가상 상품' }, 409);
   assert.equal((await owner('GET', mine + '/messaging')).contracts[0].expiresOn, '2027-01-01');
 });
+
+test('저장할 수 없는 연도의 시각은 입력 오류로 거부한다', async t => {
+  const { owner } = await setup(t);
+  const { id } = await owner('POST', 'customers', { name: '가상 고객' }, 201);
+  // The second one falls in year 0 and the third in year 10000 once converted to UTC.
+  for (const time of ['0000-12-31T00:00:00Z', '0001-01-01T00:00:00+09:00', '9999-12-31T23:00:00-09:00']) {
+    await owner('POST', `customers/${id}/notes`, { body: '가상 메모', consulted_at: time }, 400);
+    await owner('GET', 'events?from=' + encodeURIComponent(time), undefined, 400);
+  }
+  await owner('POST', `customers/${id}/notes`, { body: '가상 메모', consulted_at: '0001-01-01T00:00:00Z' }, 201);
+});

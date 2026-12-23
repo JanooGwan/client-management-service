@@ -5,7 +5,9 @@ import { customerParams, found, newId, page, versionGuard } from './customers.ts
 
 const timestamp = z.iso.datetime({ offset: true })
   .refine(value => Number.isFinite(Date.parse(value)), '시간대를 확인하세요.')
-  .transform(value => new Date(value).toISOString());
+  .transform(value => new Date(value).toISOString())
+  // PostgreSQL rejects year 0, and an offset can move a valid year outside 0001-9999.
+  .refine(value => /^(?!0000)\d{4}-/.test(value), '연도를 확인하세요.');
 const title = z.string().trim().min(1).max(240);
 const notes = z.strictObject({ body: z.string().trim().min(1).max(10000), consulted_at: timestamp });
 const tasks = z.strictObject({ title, completed: z.boolean().default(false) });
