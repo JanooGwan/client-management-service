@@ -117,6 +117,45 @@ test('승인한 뒤 목록이 갱신될 때까지 이전 문구로 수정하거�
   assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), '새 문구');
 });
 
+test('승인 전에 요청한 목록이 승인 응답과 동시에 와도 이전 문구를 열 수 없다', async t => {
+  const { api, open } = await start(t);
+  const { id, month } = await api('POST', 'monthly-schedules', { name: '가상 월간', mode: 'reminder', day: 31, time: '23:59', purpose: 'notice' });
+  await api('PUT', `monthly-schedules/${id}/${month}/approval`, { body: '이전 문구' });
+  const page = await open('monthly');
+  const edit = page.getByRole('button', { name: '승인 문구 수정' });
+  await edit.click();
+  await page.getByRole('dialog').getByRole('textbox').fill('새 문구');
+  await page.getByRole('button', { name: '문구 확인' }).click();
+  await page.getByText('이번 달 예상 수신 번호').waitFor();
+  // Keep the answers in the page, so the old list and the approval can arrive in the same task.
+  await page.evaluate(() => {
+    const send = window.fetch, held: Record<string, () => void> = {};
+    let lists = 0;
+    Object.assign(window, { held });
+    window.fetch = async (input, init) => {
+      const path = String(input);
+      const name = path === '/api/monthly-schedules' ? 'list' + ++lists : path.endsWith('/approval') ? 'approval' : '';
+      const response = await send(input, init);
+      if (!name) return response;
+      const body = await response.json();
+      await new Promise<void>(resolve => { held[name] = resolve; });
+      return { ok: response.ok, status: response.status, json: async () => body } as Response;
+    };
+    window.dispatchEvent(new Event('focus'));
+  });
+  const arrived = (name: string) => page.waitForFunction(key => key in (window as any).held, name);
+  await arrived('list1');
+  await page.getByRole('button', { name: '이번 달 문구 승인' }).click();
+  await arrived('approval');
+  await page.evaluate(() => { const { held } = window as any; held.list1(); held.approval(); });
+  await page.getByText('문구를 승인했습니다.').waitFor();
+  await arrived('list2');
+  assert.equal(await edit.isDisabled(), true);
+  await page.evaluate(() => (window as any).held.list2());
+  await edit.click();
+  assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), '새 문구');
+});
+
 test('검색어를 넣자마자 연 엑셀 내보내기 창이 닫히지 않고 새 검색어로 저장한다', async t => {
   const { api, open } = await start(t);
   for (const name of ['가상 하나', '가상 둘']) await api('POST', 'customers', { name });

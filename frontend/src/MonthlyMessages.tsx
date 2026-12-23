@@ -519,10 +519,10 @@ export default function MonthlyMessages({
   const { version, refresh } = useAlertRefresh();
   const [choice, setChoice] = useState<DialogChoice | "create" | null>(null);
   const [notice, setNotice] = useState("");
-  const { data, error } = useRead<Schedule[]>(schedulesPath, version, true);
+  const { data, error, loading } = useRead<Schedule[]>(schedulesPath, version, true);
   // After a change the list on screen is out of date until the next one arrives. Periodic refreshes lock nothing.
   const [outdated, setOutdated] = useState(false);
-  useEffect(() => setOutdated(false), [data]);
+  useEffect(() => { if (!loading) setOutdated(false); }, [data, loading]);
   useEffect(() => {
     if (data && !version) document.querySelector(".monthly-row[data-highlight]")?.scrollIntoView({block:"center"});
   }, [data,version]);
