@@ -521,15 +521,17 @@ export default function MonthlyMessages({
   const [notice, setNotice] = useState("");
   const { data, error } = useRead<Schedule[]>(schedulesPath, version, true);
   // After a change the list on screen is out of date until the next one arrives. Periodic refreshes lock nothing.
-  const [changed, setChanged] = useState<Schedule[]>();
-  const outdated = !!data && data === changed;
+  const [outdated, setOutdated] = useState(false);
+  useEffect(() => setOutdated(false), [data]);
   useEffect(() => {
     if (data && !version) document.querySelector(".monthly-row[data-highlight]")?.scrollIntoView({block:"center"});
   }, [data,version]);
   function done(message: string) {
     if (choice && choice !== "create" && choice.kind === "send") onDispatch();
     window.dispatchEvent(new Event("meetly-monthly-updated"));
-    setChanged(data);
+    setOutdated(true);
+    // The event is ignored in a hidden window. This also drops an answer that was asked for before the change.
+    refresh();
     setNotice(message);
     setChoice(null);
   }

@@ -86,20 +86,30 @@ test('일정 추천은 다른 고객과 겹치는 일정도 알려 준다', asyn
 });
 
 test('승인한 뒤 목록이 갱신될 때까지 이전 문구로 수정하거나 발송할 수 없다', async t => {
-  const { api, open } = await start(t);
+  const { db, account, api, open } = await start(t);
+  await db.query('INSERT INTO messaging_senders(account_id,number) VALUES ($1,$2)', [account, '01000009001']);
   const { id, month } = await api('POST', 'monthly-schedules', { name: '가상 월간', mode: 'reminder', day: 31, time: '23:59', purpose: 'notice' });
   await api('PUT', `monthly-schedules/${id}/${month}/approval`, { body: '이전 문구' });
   const page = await open('monthly');
-  const edit = page.getByRole('button', { name: '승인 문구 수정' });
+  const edit = page.getByRole('button', { name: '승인 문구 수정' }), send = page.getByRole('button', { name: '지금 발송' });
   await edit.click();
   await page.getByRole('dialog').getByRole('textbox').fill('새 문구');
   await page.getByRole('button', { name: '문구 확인' }).click();
-  const { waiting, release } = await hold(page, '/api/monthly-schedules');
+  assert.equal(await send.isEnabled(), true);
+  // The list also refreshes by itself while the approval is still on its way, and still has the old text.
+  const approval = await hold(page, `/api/monthly-schedules/${id}/${month}/approval`);
   await page.getByRole('button', { name: '이번 달 문구 승인' }).click();
+  await approval.waiting;
+  const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/monthly-schedules');
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+  await (await refreshed).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const { waiting, release } = await hold(page, '/api/monthly-schedules');
+  approval.release();
   await waiting;
   await page.getByText('문구를 승인했습니다.').waitFor();
   assert.equal(await edit.isDisabled(), true);
-  assert.equal(await page.getByRole('button', { name: '지금 발송' }).isDisabled(), true);
+  assert.equal(await send.isDisabled(), true);
   release();
   await edit.click();
   assert.equal(await page.getByRole('dialog').getByRole('textbox').inputValue(), '새 문구');
