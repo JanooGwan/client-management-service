@@ -522,7 +522,8 @@ export default function MonthlyMessages({
   const { data, error, loading } = useRead<Schedule[]>(schedulesPath, version, true);
   // After a change the list on screen is out of date until the next one arrives. Periodic refreshes lock nothing.
   const [outdated, setOutdated] = useState(false);
-  useEffect(() => { if (!loading) setOutdated(false); }, [data, loading]);
+  // Checking outdated keeps the effect of an earlier answer from undoing a lock that was set just after it.
+  useEffect(() => { if (outdated && !loading) setOutdated(false); }, [outdated, loading]);
   useEffect(() => {
     if (data && !version) document.querySelector(".monthly-row[data-highlight]")?.scrollIntoView({block:"center"});
   }, [data,version]);
