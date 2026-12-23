@@ -92,6 +92,8 @@ function Customers({
   const title = useRef<HTMLHeadingElement>(null);
   const [comparing, setComparing] = useState(false);
   const [importing, setImporting] = useState(false);
+  // The export must use what is in the box, even before the list does.
+  const [typed, setTyped] = useState(q);
   const { data, error } = useRead<(Customer & { last_consulted_at: string | null })[]>(
     paged("/api/customers?" + new URLSearchParams({ q, ...filters }), page),
     version,
@@ -114,10 +116,10 @@ function Customers({
             </>}
           </div>
         </div>
-        {!firstVisit && <SearchBox value={q} change={search} />}
+        {!firstVisit && <SearchBox value={q} change={search} typed={setTyped} />}
         <DirectoryAgenda version={version} />
         <div className="book-results">
-          {!firstVisit && <DirectoryFilters done={imported} refresh={refresh} q={q} filters={filters} change={filter} version={version} />}
+          {!firstVisit && <DirectoryFilters done={imported} refresh={refresh} q={typed} filters={filters} change={filter} version={version} />}
           {!data ? <Status error={error} retry={refresh} /> : (
             <>
               {!data.length && !firstVisit && (

@@ -201,6 +201,26 @@ test('검색어를 넣고 바로 저장해도 전체 명단이 아니라 검색�
   await page.getByText('고객 1명의 엑셀 파일을 만들었어요.').waitFor();
 });
 
+test('검색어를 넣고 바로 누른 고객 카드가 눌리기 전에 사라지지 않는다', async t => {
+  const { api, open } = await start(t);
+  await api('POST', 'customers', { name: '가상 하나' });
+  const page = await open('customers');
+  await page.getByRole('link', { name: '가상 하나' }).waitFor();
+  await page.getByLabel('이름 또는 전화번호 검색').focus();
+  const kept = await page.evaluate(async () => {
+    const turn = () => new Promise(resolve => setTimeout(resolve));
+    const box = document.activeElement as HTMLInputElement, card = document.querySelector('.contact-card')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '가상');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await turn();
+    // Pressing the card takes the focus from the box before the click arrives.
+    box.blur();
+    await turn();
+    return card.isConnected;
+  });
+  assert.equal(kept, true);
+});
+
 test('추천한 날짜 사이에 일정이 많아도 뒤쪽 추천의 겹치는 일정을 알려 준다', async t => {
   const { db, account, api, open } = await start(t);
   const { id } = await api('POST', 'customers', { name: '가상 하나' });

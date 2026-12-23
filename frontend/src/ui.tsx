@@ -24,10 +24,13 @@ export function Brand() {
 export function SearchBox({
   value,
   change,
+  typed,
   label = "이름 또는 전화번호 검색",
 }: {
   value: string;
   change: (v: string) => void;
+  /** Gets the text at once, without waiting for typing to stop. */
+  typed?: (v: string) => void;
   label?: string;
 }) {
   const [text, setText] = useState(value);
@@ -37,7 +40,8 @@ export function SearchBox({
     const timer = window.setTimeout(() => change(text), 250);
     return () => window.clearTimeout(timer);
     // Only typing restarts the wait. A refresh of the list around it must not.
-  }, [text, value]);
+  }, [text]);
+  useEffect(() => typed?.(text), [text]);
   return (
     <label className="search">
       <Search size={18} />
@@ -46,8 +50,6 @@ export function SearchBox({
         placeholder={label}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        // Whatever is pressed next, such as the export, must already use this search.
-        onBlur={() => { if (text !== value) change(text); }}
       />
       {text && (
         <button
