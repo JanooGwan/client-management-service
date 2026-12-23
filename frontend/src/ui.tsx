@@ -37,7 +37,7 @@ export function SearchBox({
     const timer = window.setTimeout(() => change(text), 250);
     return () => window.clearTimeout(timer);
     // Only typing restarts the wait. A refresh of the list around it must not.
-  }, [text]);
+  }, [text, value]);
   return (
     <label className="search">
       <Search size={18} />
@@ -46,6 +46,8 @@ export function SearchBox({
         placeholder={label}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        // Whatever is pressed next, such as the export, must already use this search.
+        onBlur={() => { if (text !== value) change(text); }}
       />
       {text && (
         <button

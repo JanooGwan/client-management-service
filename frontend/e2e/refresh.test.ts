@@ -135,6 +135,31 @@ test('검색어를 넣자마자 연 엑셀 내보내기 창이 닫히지 않고 
   await page.getByText('고객 1명의 엑셀 파일을 만들었어요.').waitFor();
 });
 
+test('검색어를 넣고 바로 저장해도 전체 명단이 아니라 검색한 고객만 내보낸다', async t => {
+  const { api, open } = await start(t);
+  for (const name of ['가상 하나', '가상 둘']) await api('POST', 'customers', { name });
+  const page = await open('customers');
+  await page.getByRole('link', { name: '가상 둘' }).waitFor();
+  const asked = page.waitForRequest(request => new URL(request.url()).pathname === '/api/customers/export');
+  await page.getByLabel('이름 또는 전화번호 검색').focus();
+  // One task with short turns for React, so everything happens before the typing delay ends.
+  await page.evaluate(async () => {
+    const turn = () => new Promise(resolve => setTimeout(resolve));
+    const press = (text: string) => [...document.querySelectorAll('button')].find(button => button.textContent!.includes(text))!;
+    const box = document.activeElement as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, '가상 하나');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await turn();
+    // A real click moves the focus first.
+    press('엑셀 내보내기').focus();
+    press('엑셀 내보내기').click();
+    await turn();
+    press('엑셀 파일 저장').click();
+  });
+  assert.equal(new URL((await asked).url()).searchParams.get('q'), '가상 하나');
+  await page.getByText('고객 1명의 엑셀 파일을 만들었어요.').waitFor();
+});
+
 test('추천한 날짜 사이에 일정이 많아도 뒤쪽 추천의 겹치는 일정을 알려 준다', async t => {
   const { db, account, api, open } = await start(t);
   const { id } = await api('POST', 'customers', { name: '가상 하나' });
