@@ -6,6 +6,8 @@ Android 8.0 이상과 iOS 16.4 이상에서 운영 중인 Meetly를 기기의 We
 
 최신 main을 연 Codex 세션에서 `$meetly-apk main 기준으로 테스트 APK 만들어줘`라고 요청한다. [meetly-apk 스킬](../.agents/skills/meetly-apk/SKILL.md)은 GitHub Actions의 수동 실행을 사용한다. Android 15 에뮬레이터 검사와 압축 파일 검증을 통과한 APK를 커밋과 실행 번호별로 저장한다. 웹 기능은 운영 서버 배포 후 앱을 다시 열면 반영된다.
 
+웹과 Android 앱은 기기 브리지 요청을 `<숫자>|<기존 메시지>` 형식으로 주고받을 수 있다. 새 Android 앱은 이 요청 번호를 응답 앞에 그대로 붙이고 새 웹은 같은 번호의 응답만 처리한다. 새 웹이 옛 Android 앱을 여는 경우 앱이 번호 지원 속성을 제공하지 않으므로 기존의 번호 없는 메시지와 응답을 그대로 사용한다. 새 앱은 번호 없는 요청을 받는 기존 캐시된 웹과도 호환하며 기존 응답 형식으로 돌려준다. iOS는 이미 요청별 Promise에 대응하는 `replyHandler`를 사용하므로 별도 요청 번호 형식을 넣지 않는다.
+
 ## 안드로이드폰에 설치하기
 
 1. 휴대폰에서 GitHub에 로그인하고 **Actions → Meetly mobile preview**의 성공한 실행을 연다.

@@ -42,6 +42,7 @@ public class MeetlyActivity extends Activity {
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private ValueCallback<Uri[]> fileReply;
     private JavaScriptReplyProxy saveReply, pushReply;
+    private String saveRequestId, pushRequestId;
     private byte[] workbook;
     private WebView web;
     private String pickerScript;
@@ -82,10 +83,19 @@ public class MeetlyActivity extends Activity {
                 (view, message, origin, mainFrame, reply) -> {
                     if (!mainFrame || !onMeetly()) return;
                     String body = message.getData();
+                    String requestId = null;
+                    if (body != null) {
+                        int separator = body.indexOf('|');
+                        if (separator > 0 && body.substring(0, separator).matches("[0-9]+")) {
+                            requestId = body.substring(0, separator);
+                            body = body.substring(separator + 1);
+                        }
+                    }
+                    web.evaluateJavascript("if(window.MeetlyDevice) window.MeetlyDevice.requestIdsSupported=true;", null);
                     if ("push".equals(body) || "refresh".equals(body)) {
-                        requestPush(reply, "push".equals(body));
+                        requestPush(reply, "push".equals(body), requestId);
                     } else if (body != null && body.startsWith("xlsx:")) {
-                        saveWorkbook(body.substring(5), reply);
+                        saveWorkbook(body.substring(5), reply, requestId);
                     }
                 });
         }
@@ -123,7 +133,10 @@ public class MeetlyActivity extends Activity {
                 return true;
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (trusted(Uri.parse(url)) && onMeetly()) web.evaluateJavascript(pickerScript, null);
+                if (trusted(Uri.parse(url)) && onMeetly()) {
+                    web.evaluateJavascript(pickerScript, null);
+                    web.evaluateJavascript("if(window.MeetlyDevice) window.MeetlyDevice.requestIdsSupported=true;", null);
+                }
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame() && trusted(request.getUrl()) && !isFinishing()) {
@@ -136,21 +149,26 @@ public class MeetlyActivity extends Activity {
         if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
     }
 
-    private void requestPush(JavaScriptReplyProxy reply, boolean prompt) {
-        if (FirebaseApp.getApps(this).isEmpty()) { reply.postMessage("unconfigured"); return; }
+    private void postReply(JavaScriptReplyProxy reply, String requestId, String response) {
+        reply.postMessage(requestId == null ? response : requestId + "|" + response);
+    }
+
+    private void requestPush(JavaScriptReplyProxy reply, boolean prompt, String requestId) {
+        if (FirebaseApp.getApps(this).isEmpty()) { postReply(reply, requestId, "unconfigured"); return; }
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            if (!prompt || pushReply != null) { reply.postMessage("denied"); return; }
+            if (!prompt || pushReply != null) { postReply(reply, requestId, "denied"); return; }
             pushReply = reply;
+            pushRequestId = requestId;
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, PUSH_PERMISSION);
             return;
         }
         if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
-            reply.postMessage("denied");
+            postReply(reply, requestId, "denied");
             return;
         }
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(this, result ->
-            reply.postMessage(result.isSuccessful() ? "token:" + result.getResult() : "unavailable"));
+            postReply(reply, requestId, result.isSuccessful() ? "token:" + result.getResult() : "unavailable"));
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
@@ -158,15 +176,18 @@ public class MeetlyActivity extends Activity {
         if (request == PUSH_PERMISSION && pushReply != null) {
             JavaScriptReplyProxy reply = pushReply;
             pushReply = null;
-            requestPush(reply, false);
+            String requestId = pushRequestId;
+            pushRequestId = null;
+            requestPush(reply, false, requestId);
         }
     }
 
-    private void saveWorkbook(String encoded, JavaScriptReplyProxy reply) {
-        if (saveReply != null || encoded.length() > 16000000) { reply.postMessage("failed"); return; }
+    private void saveWorkbook(String encoded, JavaScriptReplyProxy reply, String requestId) {
+        if (saveReply != null || encoded.length() > 16000000) { postReply(reply, requestId, "failed"); return; }
         try {
             workbook = Base64.decode(encoded, Base64.NO_WRAP);
             saveReply = reply;
+            saveRequestId = requestId;
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(XLSX)
@@ -174,7 +195,8 @@ public class MeetlyActivity extends Activity {
         } catch (ActivityNotFoundException | IllegalArgumentException e) {
             workbook = null;
             saveReply = null;
-            reply.postMessage("failed");
+            saveRequestId = null;
+            postReply(reply, requestId, "failed");
         }
     }
 
@@ -211,12 +233,14 @@ public class MeetlyActivity extends Activity {
         }
         if (request == SAVE_XLSX && saveReply != null) {
             JavaScriptReplyProxy reply = saveReply;
+            String requestId = saveRequestId;
             byte[] bytes = workbook;
             workbook = null;
             saveReply = null;
+            saveRequestId = null;
             Uri uri = data == null ? null : data.getData();
             if (result != RESULT_OK || uri == null || !"content".equals(uri.getScheme())) {
-                reply.postMessage("cancelled");
+                postReply(reply, requestId, "cancelled");
                 return;
             }
             new Thread(() -> {
@@ -224,10 +248,10 @@ public class MeetlyActivity extends Activity {
                     if (out == null) throw new IOException();
                     out.write(bytes);
                 } catch (IOException | SecurityException e) {
-                    runOnUiThread(() -> reply.postMessage("failed"));
+                    runOnUiThread(() -> postReply(reply, requestId, "failed"));
                     return;
                 }
-                runOnUiThread(() -> reply.postMessage("saved"));
+                runOnUiThread(() -> postReply(reply, requestId, "saved"));
             }).start();
             return;
         }

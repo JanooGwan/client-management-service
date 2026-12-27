@@ -138,6 +138,86 @@ test("응답 없는 푸시 요청은 120초 후 슬롯을 풀어 재시도할 �
   }
 });
 
+test("요청 번호가 있는 새 앱에서는 늦은 푸시 응답이 새 푸시 요청을 끝내지 않는다", async () => {
+  const sent: string[] = [];
+  const bridge = {
+    requestIdsSupported: true,
+    onmessage: null as ((event: { data: string }) => void) | null,
+    postMessage(message: string) { sent.push(message); },
+  };
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = ((callback: TimerHandler, delay?: number, ...args: unknown[]) => {
+    return oldSetTimeout(callback, delay === 120000 ? 0 : delay, ...args);
+  }) as typeof setTimeout;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { MeetlyDevice: bridge },
+  });
+
+  try {
+    const first = deviceRequest("push").then(
+      value => ({ value }),
+      error => ({ error: error.message }),
+    );
+    await new Promise(resolve => oldSetTimeout(resolve, 5));
+    assert.deepEqual(await first, { error: "응답 시간이 지났어요. 다시 시도해 주세요." });
+
+    const second = deviceRequest("push");
+    const firstId = sent[0].split("|", 1)[0];
+    const secondId = sent[1].split("|", 1)[0];
+    assert.notEqual(firstId, secondId);
+    bridge.onmessage?.({ data: `${firstId}|unavailable` });
+    await Promise.resolve();
+    assert.equal(bridge.onmessage !== null, true);
+    bridge.onmessage?.({ data: `${secondId}|token:synthetic` });
+    assert.equal(await second, "token:synthetic");
+  } finally {
+    globalThis.setTimeout = oldSetTimeout;
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("요청 번호가 있는 새 앱에서는 엑셀 A의 늦은 응답이 엑셀 B를 끝내지 않는다", async () => {
+  const sent: string[] = [];
+  const bridge = {
+    requestIdsSupported: true,
+    onmessage: null as ((event: { data: string }) => void) | null,
+    postMessage(message: string) { sent.push(message); },
+  };
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = ((callback: TimerHandler, delay?: number, ...args: unknown[]) => {
+    return oldSetTimeout(callback, delay === 120000 ? 0 : delay, ...args);
+  }) as typeof setTimeout;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { MeetlyDevice: bridge },
+  });
+
+  try {
+    const first = deviceRequest("xlsx:A").then(
+      value => ({ value }),
+      error => ({ error: error.message }),
+    );
+    await new Promise(resolve => oldSetTimeout(resolve, 5));
+    assert.deepEqual(await first, { error: "응답 시간이 지났어요. 다시 시도해 주세요." });
+
+    const second = deviceRequest("xlsx:B");
+    const firstId = sent[0].split("|", 1)[0];
+    const secondId = sent[1].split("|", 1)[0];
+    bridge.onmessage?.({ data: `${firstId}|saved` });
+    await Promise.resolve();
+    bridge.onmessage?.({ data: `${secondId}|cancelled` });
+    assert.equal(await second, "cancelled");
+  } finally {
+    globalThis.setTimeout = oldSetTimeout;
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
 test("기기 전송이 동기적으로 실패하면 다음 엑셀 저장을 재시도할 수 있다", async () => {
   const sent: string[] = [];
   let fail = true;
