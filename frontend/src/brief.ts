@@ -5,7 +5,7 @@ type Suggestion = Sentence & { start: string; defaultTime: boolean };
 const kst = 9 * 3600000;
 function suggest(line: Sentence, now: Date): Suggestion | undefined {
   const { text } = line;
-  if (!/연락|상담|전화|통화|발송|전달|약속|방문|미팅|제출|면담|안내|예약|검토|갱신|재확인|회신|만기/.test(text) ||
+  if (!/연락|상담|전화|통화|발송|전달|약속|방문|미팅|제출|면담|안내|예약|검토|갱신|재확인|회신|만기|도착/.test(text) ||
       /취소|철회|보류|완료|하지\s*않|필요\s*없|거절|무산|연기|불가/.test(text)) return;
   const dates = [...text.matchAll(/오늘|내일|모레|(?<!\d)(?:(\d{4})\s*(?:년|[-/])\s*)?(\d{1,2})\s*(?:월\s*|[-/])(\d{1,2})(?!\d)일?/g)];
   if (dates.length !== 1) return;
@@ -20,17 +20,19 @@ function suggest(line: Sentence, now: Date): Suggestion | undefined {
     base.setUTCDate(base.getUTCDate() + (date === "내일" ? 1 : date === "모레" ? 2 : 0));
   }
   // Bare minute numbers may be followed by prose, but not an adjacent count/date unit such as "2층".
-  const beforeMatches = [...text.matchAll(/(?:(오전|오후|새벽|아침|저녁|밤)에?)?\s*(?<!\d)(\d{1,2})\s*시\s*(\d{1,2})분\s*전/g)];
-  const times = beforeMatches.length
-    ? beforeMatches
-    : [...text.matchAll(/(?:(오전|오후|새벽|아침|저녁|밤)에?)?\s*(?<!\d)(\d{1,2})(?:\s*시(?!간)(?:\s*(반)|\s*(\d{1,2})(?!\d|\s*시|(?:년|월|일|층|명|번|호|개))\s*분?)?|:(\d{2}))/g)];
+  const beforeMatches = [...text.matchAll(/(?:(오전|오후|새벽|아침|저녁|밤)에?)?\s*(?<!\d)(\d{1,2})\s*시\s*(\d{1,2})분\s*(?:전(?![가-힣])|전에)/g)];
+  const otherTimes = [...text.matchAll(/(?:(오전|오후|새벽|아침|저녁|밤)에?)?\s*(?<!\d)(\d{1,2})(?:\s*시(?!간)(?:\s*(반)|\s*(\d{1,2})(?!\d|\s*시|(?:년|월|일|층|명|번|호|개))\s*분?)?|:(\d{2}))/g)]
+    .filter(time => !beforeMatches.some(before =>
+      (time.index ?? 0) >= (before.index ?? 0) &&
+      (time.index ?? 0) < (before.index ?? 0) + before[0].length));
+  const times = [...beforeMatches, ...otherTimes].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
   if (times.length > 1) return;
   const time = times[0];
   let hour = time ? +time[2] : 10;
-  const minute = beforeMatches.length
+  const minute = beforeMatches.includes(time)
     ? -Number(time[3])
     : time?.[3] === "반" ? 30 : Number(time?.[4] ?? time?.[5] ?? 0);
-  if (hour > 23 || minute > 59) return;
+  if (hour > 23 || Math.abs(minute) > 59) return;
   if (time?.[1] === "저녁" || time?.[1] === "밤") {
     // "밤 12시" and "밤 1시" may mean the next day, so suggest nothing. "저녁 19:00" is already on a 24-hour clock.
     if (hour < (time[1] === "밤" ? 6 : 1) || hour === 12) return;
