@@ -8,6 +8,7 @@
 
 - 웹에서는 브라우저의 다운로드 목록을 확인한다.
 - Android 앱 0.2에서는 [시스템 저장 창](https://developer.android.com/training/data-storage/shared-documents)에서 위치를 선택한다. 최신 [Android System WebView](https://developer.android.com/reference/androidx/webkit/WebViewCompat)가 필요하다.
+- Android 앱에서 저장 응답이 120초 안에 오지 않으면 실패 안내가 표시되고 내보내기 창을 닫거나 취소할 수 있다. 요청 번호를 지원하는 새 앱은 시간 초과된 엑셀 요청의 슬롯을 즉시 풀고 늦은 응답은 요청 번호로 버린다. 요청 번호를 지원하지 않는 옛 앱은 늦은 저장 응답이 오기 전까지 엑셀 저장이 막힐 수 있고, 그때는 앱을 다시 연다.
 - iPhone과 iPad 앱 0.2에서는 [공유 메뉴](https://developer.apple.com/documentation/uikit/uiactivityviewcontroller)에서 파일에 저장을 선택한다. 기존 앱에서 저장 창이 안 열리면 웹 브라우저를 사용한다.
 
 ## 월간 문자 알림 켜기
