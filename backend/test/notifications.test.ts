@@ -105,6 +105,42 @@ test('일정과 읽음 상태를 계정별로 격리하고 일정 수정과 삭�
   assert.equal((await b.inbox()).unread,0);
 });
 
+test('읽은 일정과 계약은 같은 내용을 다시 저장해도 읽음으로 남고 실제로 바꾼 항목만 다시 알린다', async t => {
+  const {book} = await setup(t);
+  const a = await book('retry@example.invalid');
+  const b = await book('other@example.invalid');
+  const event = {title:'가상 상담',starts_at:'2026-12-14T09:00:00+09:00',ends_at:'2026-12-14T10:00:00+09:00'};
+  const contract = {product:'가상 계약',expiresOn:'2026-12-20'};
+  const events = '/events?id=' + randomUUID();
+  const contracts = '/contracts?id=' + randomUUID();
+  const e = await a.request('POST',a.path+events,event,201);
+  const c = await a.request('POST',a.path+contracts,contract,201);
+  const keys = (await a.inbox()).items.map((item:{key:string}) => item.key);
+  assert.equal(keys.length,2);
+  await a.mark(keys);
+  const read = await a.inbox();
+  assert.equal(read.unread,0);
+
+  await b.request('POST',b.path+events,event,404);
+  await b.request('POST',b.path+contracts,contract,404);
+  await b.mark(keys,false,404);
+  assert.deepEqual((await b.inbox()).items,[]);
+  assert.deepEqual(await a.request('POST',a.path+events,event,201),e);
+  assert.deepEqual(await a.request('POST',a.path+contracts,contract,201),c);
+  assert.deepEqual(await a.inbox(),read);
+
+  const editEvent = a.path+'/events/'+e.id+'?version='+e.version;
+  const editContract = a.path+'/contracts/'+c.id;
+  await a.request('PUT',editEvent,event);
+  await a.request('PATCH',editContract,{expiresOn:contract.expiresOn});
+  assert.deepEqual(await a.inbox(),read);
+  await a.request('PUT',editEvent,{...event,title:'가상 일정 변경'});
+  assert.equal((await a.inbox()).unread,1);
+  await a.request('PATCH',editContract,{expiresOn:'2026-12-21'});
+  assert.equal((await a.inbox()).unread,2);
+  assert.deepEqual((await b.inbox()).items,[]);
+});
+
 test('월간 승인 대기, 보류와 지난달 확인을 구분하고 읽음 처리가 문자 승인을 대신하지 않는다', async t => {
   const {book,setTime} = await setup(t);
   const a = await book('monthly@example.invalid');
