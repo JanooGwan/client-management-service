@@ -33,6 +33,12 @@ export async function deviceRequest(message: string): Promise<string> {
       android.onmessage = null;
       resolve(event.data);
     };
-    android.postMessage(message);
+    try {
+      android.postMessage(message);
+    } catch (error) {
+      if (timeout !== undefined) clearTimeout(timeout);
+      android.onmessage = null;
+      reject(error);
+    }
   });
 }
