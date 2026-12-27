@@ -339,6 +339,27 @@ test('같은 방법으로 다시 동의를 기록해도 번호의 수신거부�
   assert.equal(await count(), 1);
 });
 
+test('공유 번호에 재동의 후 같은 방법으로 다시 거부하면 거부한 고객을 지워도 광고에서 제외한다', async t => {
+  const { owner, book } = await setup(t, 0);
+  const other = await book('other@example.invalid', '01000009002');
+  const number = '01000000001';
+  const refused = await owner.customer(number, 'opted_out');
+  const sharing = await owner.customer(number, 'consented');
+  await other.customer(number, 'consented');
+  const path = `customers/${refused}`;
+  const { version } = await owner.api('GET', path + '/messaging');
+  await other.api('PUT', path + '/consent?version=' + version, { status: 'opted_out', method: '가상 확인' }, 404);
+  await owner.record(refused, 'opted_out');
+  const preview = await owner.api('GET', path + '/deletion-preview');
+  await owner.api('DELETE', path + '?version=' + preview.version);
+
+  const count = async (who: typeof owner) => (await who.api('POST', 'messaging/preview', { purpose: 'promotion' })).count;
+  assert.equal(await count(other), 1);
+  assert.equal(await count(owner), 0);
+  await owner.record(sharing, 'consented');
+  assert.equal(await count(owner), 1);
+});
+
 test('합친 고객의 예전 동의 기록은 나중에 남긴 번호의 수신거부를 풀지 않는다', async t => {
   const { db, owner } = await setup(t, 0);
   const number = '01000000001';

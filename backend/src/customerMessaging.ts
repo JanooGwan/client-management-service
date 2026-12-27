@@ -100,10 +100,12 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
       UPDATE customers SET marketing_consent=$3, marketing_consent_method=$4,
              marketing_consent_confirmed_at=CASE
                WHEN $3='unknown' THEN NULL
-               -- Recording consent again on a refused number is a new confirmation.
-               WHEN marketing_consent=$3 AND marketing_consent_method=$4 AND NOT ($3='consented' AND EXISTS (
-                 SELECT FROM blocked_numbers b WHERE b.account_id=$1 AND b.number=normalize_kr_mobile(customers.phone)
-               )) THEN marketing_consent_confirmed_at
+               -- Another customer sharing this number may have reversed the last decision.
+               WHEN marketing_consent=$3 AND marketing_consent_method=$4 AND (
+                 normalize_kr_mobile(customers.phone) IS NULL OR ($3='opted_out') = EXISTS (
+                   SELECT FROM blocked_numbers b WHERE b.account_id=$1 AND b.number=normalize_kr_mobile(customers.phone)
+                 )
+               ) THEN marketing_consent_confirmed_at
                ELSE now()
              END
       WHERE account_id=$1 AND id=$2 AND ($5::boolean OR ${matchesStoredPhone('$6')})
