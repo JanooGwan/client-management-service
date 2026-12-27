@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { deviceRequest } from "../src/device.ts";
 
-test("엑셀 저장이 120초를 넘겨도 요청을 유지해 같은 종류의 응답이 섞이지 않는다", async () => {
+test("엑셀 저장 120초 후에는 실패로 돌아가고 늦은 응답 전까지 같은 종류 재시도를 막는다", async () => {
   const sent: string[] = [];
   const timeouts: number[] = [];
   const bridge = {
@@ -20,22 +20,79 @@ test("엑셀 저장이 120초를 넘겨도 요청을 유지해 같은 종류의 
     value: { MeetlyDevice: bridge },
   });
 
+  let first: Promise<{ value: string } | { error: string }> | undefined;
   try {
-    const first = deviceRequest("xlsx:A").then(
+    first = deviceRequest("xlsx:A").then(
       value => ({ value }),
       error => ({ error: error.message }),
     );
     await new Promise(resolve => oldSetTimeout(resolve, 5));
-    await assert.rejects(deviceRequest("xlsx:B"), /다른 작업을 마친 뒤 다시 시도해 주세요/);
+    assert.equal(timeouts.includes(120000), true);
+    assert.deepEqual(await first, { error: "응답 시간이 지났어요. 다시 시도해 주세요." });
+    await assert.rejects(deviceRequest("xlsx:B"), /앞선 저장이 아직 끝나지 않았어요/);
+    assert.deepEqual(sent, ["xlsx:A"]);
     bridge.onmessage?.({ data: "saved" });
-    assert.deepEqual(await first, { value: "saved" });
-    assert.equal(timeouts.includes(120000), false);
+    assert.equal(bridge.onmessage, null);
 
     const second = deviceRequest("xlsx:B");
     bridge.onmessage?.({ data: "cancelled" });
     assert.equal(await second, "cancelled");
     assert.deepEqual(sent, ["xlsx:A", "xlsx:B"]);
   } finally {
+    if (bridge.onmessage && first) {
+      bridge.onmessage({ data: "saved" });
+      await first;
+    }
+    globalThis.setTimeout = oldSetTimeout;
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("늦은 엑셀 응답은 푸시 요청과 섞이지 않고 푸시는 별도 슬롯에서 처리한다", async () => {
+  const timeouts: number[] = [];
+  const bridge = {
+    onmessage: null as ((event: { data: string }) => void) | null,
+    postMessage() {},
+  };
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = ((callback: TimerHandler, delay?: number, ...args: unknown[]) => {
+    timeouts.push(delay ?? 0);
+    return oldSetTimeout(callback, delay === 120000 ? 0 : delay, ...args);
+  }) as typeof setTimeout;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { MeetlyDevice: bridge },
+  });
+
+  let pushResult: Promise<string> | undefined;
+  try {
+    const xlsx = deviceRequest("xlsx:A").then(
+      value => ({ value }),
+      error => ({ error: error.message }),
+    );
+    await new Promise(resolve => oldSetTimeout(resolve, 5));
+    assert.equal(timeouts.includes(120000), true);
+    assert.deepEqual(await xlsx, { error: "응답 시간이 지났어요. 다시 시도해 주세요." });
+
+    let pushSettled = false;
+    pushResult = deviceRequest("refresh").then(value => {
+      pushSettled = true;
+      return value;
+    });
+    bridge.onmessage?.({ data: "saved" });
+    await Promise.resolve();
+    assert.equal(pushSettled, false);
+    bridge.onmessage?.({ data: "token:synthetic" });
+    assert.equal(await pushResult, "token:synthetic");
+    assert.equal(bridge.onmessage, null);
+  } finally {
+    if (bridge.onmessage) {
+      bridge.onmessage({ data: "saved" });
+      bridge.onmessage?.({ data: "token:cleanup" });
+    }
+    if (pushResult) await pushResult;
     globalThis.setTimeout = oldSetTimeout;
     if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow);
     else Reflect.deleteProperty(globalThis, "window");
