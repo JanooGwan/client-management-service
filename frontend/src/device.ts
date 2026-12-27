@@ -22,13 +22,14 @@ export async function deviceRequest(message: string): Promise<string> {
   const android = window.MeetlyDevice;
   if (!android || android.onmessage) throw new Error("다른 작업을 마친 뒤 다시 시도해 주세요.");
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
+    // The Android document picker is user-driven; timing it out frees the shared reply slot too early.
+    const timeout = message.startsWith("xlsx:") ? undefined : setTimeout(() => {
       android.onmessage = null;
       reject(new Error("응답 시간이 지났어요. 다시 시도해 주세요."));
     }, 120000);
     android.onmessage = event => {
       if (!expectedResponse(message, event.data)) return;
-      clearTimeout(timeout);
+      if (timeout !== undefined) clearTimeout(timeout);
       android.onmessage = null;
       resolve(event.data);
     };

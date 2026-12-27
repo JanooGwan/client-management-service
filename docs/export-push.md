@@ -8,6 +8,7 @@
 
 - 웹에서는 브라우저의 다운로드 목록을 확인한다.
 - Android 앱 0.2에서는 [시스템 저장 창](https://developer.android.com/training/data-storage/shared-documents)에서 위치를 선택한다. 최신 [Android System WebView](https://developer.android.com/reference/androidx/webkit/WebViewCompat)가 필요하다.
+- Android 앱은 파일 저장 작업이 완료되거나 취소될 때까지 요청을 유지한다. 그동안 다른 기기 작업은 시작할 수 없으며 완료 후 다시 사용할 수 있다.
 - iPhone과 iPad 앱 0.2에서는 [공유 메뉴](https://developer.apple.com/documentation/uikit/uiactivityviewcontroller)에서 파일에 저장을 선택한다. 기존 앱에서 저장 창이 안 열리면 웹 브라우저를 사용한다.
 
 ## 월간 문자 알림 켜기
