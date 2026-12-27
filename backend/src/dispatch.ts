@@ -207,7 +207,8 @@ export async function getCampaign(db: Db, accountId: string, requestId: string):
 }
 
 type Job = { input: Campaign; sender: Sender; scheduleId?: string };
-type Claim = { id: string; lease: string; accountId: string; source: Source; resumed?: boolean };
+type Claim = { id: string; lease: string; accountId: string; source: Source };
+const expired = "created_at <= now() - interval '1 hour'";
 // Longer than one recipient can take: two queries and a provider call limited to 10 seconds.
 const leaseTime = "interval '60 seconds'";
 
@@ -265,11 +266,11 @@ async function advance(pool: pg.Pool, claim: Claim, ordinal: number, outcome: 's
   const { rows } = await pool.query<{ outcome: string }>(`
     WITH held AS (
       UPDATE message_campaigns SET leased_until=now()+${leaseTime} WHERE id=$1 AND lease=$2 AND job IS NOT NULL
-      RETURNING id, CASE WHEN $5 AND created_at <= now() - interval '1 hour' THEN 'skipped' ELSE $4 END AS next
+      RETURNING id, CASE WHEN ${expired} THEN 'skipped' ELSE $4 END AS next
     )
     UPDATE message_attempts a SET outcome=held.next, number=CASE WHEN held.next='sending' THEN number END
     FROM held WHERE a.campaign_id=held.id AND a.ordinal=$3 AND a.outcome='pending' RETURNING a.outcome`,
-    [claim.id, claim.lease, ordinal, outcome, !!claim.resumed]);
+    [claim.id, claim.lease, ordinal, outcome]);
   return rows[0]?.outcome;
 }
 
@@ -341,7 +342,6 @@ export async function sendCampaign(pool: pg.Pool, accountId: string, input: Camp
 // the provider may already have accepted it. After an hour the rest is dropped instead of arriving late.
 export async function resumeCampaigns(pool: pg.Pool, transport: SmsTransport | null = configuredTransport(),
   now = () => new Date(), stopped: Stopped = () => false) {
-  const expired = "created_at <= now() - interval '1 hour'";
   const abandoned = await pool.query<{ id: string }>(`
     SELECT id FROM message_campaigns
     WHERE job IS NOT NULL AND leased_until <= now() AND ($1 OR ${expired}) ORDER BY created_at, id`, [!!transport]);
@@ -356,7 +356,7 @@ export async function resumeCampaigns(pool: pg.Pool, transport: SmsTransport | n
       await pool.query(`UPDATE message_attempts SET number=NULL, outcome=CASE outcome WHEN 'sending' THEN 'uncertain' ELSE 'skipped' END
         WHERE campaign_id=$1 AND (outcome='sending' OR ($2 AND outcome='pending'))`, [id, taken.expired]);
       // With nothing left to send, this only closes the campaign.
-      await deliver(pool, { id, lease, accountId: taken.accountId, source: taken.source, resumed: true }, transport ?? { send: async () => 'failed' }, now, stopped);
+      await deliver(pool, { id, lease, accountId: taken.accountId, source: taken.source }, transport ?? { send: async () => 'failed' }, now, stopped);
     } catch (error) {
       logError('중단된 문자 발송을 이어서 처리하지 못했습니다.', error, { campaign: id });
     }

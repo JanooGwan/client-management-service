@@ -124,6 +124,24 @@ test('한 시간이 지난 발송은 이어서 보내지 않고 제외로 끝낸
   assert.deepEqual(sent, numbers.slice(0, 1));
 });
 
+test('서버 중단 없이도 발송 시작 후 한 시간이 지나면 남은 번호에는 보내지 않는다', async t => {
+  const { db, sent, owner, numbers, holdAt, book } = await setup(t, 2);
+  const other = await book('other@example.invalid', '01000009002');
+  const message = notice();
+  const stuck = holdAt(numbers[0]);
+  const sending = owner.api('POST', 'messaging/send', message);
+  await stuck.waiting;
+  try {
+    await db.query("UPDATE message_campaigns SET created_at=now()-interval '1 hour' WHERE request_id=$1", [message.requestId]);
+  } finally {
+    stuck.release();
+  }
+  const result = await sending;
+  await other.api('GET', 'messaging/send/' + message.requestId, undefined, 404);
+  assert.deepEqual([result.accepted, result.pending, result.skipped], [1, 0, 1]);
+  assert.deepEqual(sent, [numbers[0]]);
+});
+
 test('이어서 보내는 도중에 한 시간이 지나면 남은 번호에는 보내지 않는다', async t => {
   const { db, sent, transport, owner, numbers, holdAt } = await setup(t);
   const stuck = holdAt(numbers[0]);
