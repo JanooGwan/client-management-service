@@ -19,11 +19,11 @@ function suggest(line: Sentence, now: Date): Suggestion | undefined {
   } else {
     base.setUTCDate(base.getUTCDate() + (date === "내일" ? 1 : date === "모레" ? 2 : 0));
   }
-  const times = [...text.matchAll(/(?:(오전|오후|새벽|아침|저녁|밤)에?)?\s*(?<!\d)(\d{1,2})(?:\s*시(?!간)(?:\s*(반|\d{1,2}(?!\d|\s*시))\s*분?)?|:(\d{2}))/g)];
+  const times = [...text.matchAll(/(?:(오전|오후|새벽|아침|저녁|밤)에?)?\s*(?<!\d)(\d{1,2})(?:\s*시(?!간)(?:\s*(반)|\s*(\d{1,2})(?!\d|\s*시)\s*분)?|:(\d{2}))/g)];
   if (times.length > 1) return;
   const time = times[0];
   let hour = time ? +time[2] : 10;
-  const minute = time?.[3] === "반" ? 30 : Number(time?.[3] ?? time?.[4] ?? 0);
+  const minute = time?.[3] === "반" ? 30 : Number(time?.[4] ?? time?.[5] ?? 0);
   if (hour > 23 || minute > 59) return;
   if (time?.[1] === "저녁" || time?.[1] === "밤") {
     // "밤 12시" and "밤 1시" may mean the next day, so suggest nothing. "저녁 19:00" is already on a 24-hour clock.
