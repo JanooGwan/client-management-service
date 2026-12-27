@@ -1,3 +1,4 @@
+from http.client import IncompleteRead
 from pathlib import Path
 import tempfile
 import time
@@ -35,6 +36,16 @@ class MonitorTest(unittest.TestCase):
     @patch("monitor.time.sleep")
     @patch("monitor.healthy", side_effect=[False, True, False, False])
     def test_public_retry(self, health, sleep):
+        self.assertEqual(monitor.check(True), [])
+        self.assertEqual(monitor.check(True), ["health_failed"])
+
+    @patch("monitor.time.sleep")
+    @patch("monitor.urllib.request.build_opener")
+    def test_truncated_chunked_response_is_retried_and_reported(self, opener, sleep):
+        response = opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        response.read.side_effect = [IncompleteRead(b'{'), b'{"status":"ok"}',
+                                     IncompleteRead(b'{'), IncompleteRead(b'{')]
         self.assertEqual(monitor.check(True), [])
         self.assertEqual(monitor.check(True), ["health_failed"])
 

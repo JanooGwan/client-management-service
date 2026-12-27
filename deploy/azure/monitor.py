@@ -1,6 +1,7 @@
 """One low-memory health sample. Log only fixed reason codes, never response bodies."""
 import argparse
 from email.message import EmailMessage
+from http.client import HTTPException
 import json
 from pathlib import Path
 import shutil
@@ -30,7 +31,7 @@ def healthy(url):
     try:
         with urllib.request.build_opener(NoRedirect()).open(url, timeout=5) as response:
             return response.status == 200 and json.loads(response.read(4096)) == {"status": "ok"}
-    except (OSError, ValueError, RecursionError):
+    except (OSError, HTTPException, ValueError, RecursionError):
         return False
 
 
