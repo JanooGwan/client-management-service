@@ -124,6 +124,24 @@ test('한 시간이 지난 발송은 이어서 보내지 않고 제외로 끝낸
   assert.deepEqual(sent, numbers.slice(0, 1));
 });
 
+test('서버 중단 없이도 발송 시작 후 한 시간이 지나면 남은 번호에는 보내지 않는다', async t => {
+  const { db, sent, owner, numbers, holdAt, book } = await setup(t, 2);
+  const other = await book('other@example.invalid', '01000009002');
+  const message = notice();
+  const stuck = holdAt(numbers[0]);
+  const sending = owner.api('POST', 'messaging/send', message);
+  await stuck.waiting;
+  try {
+    await db.query("UPDATE message_campaigns SET created_at=now()-interval '1 hour' WHERE request_id=$1", [message.requestId]);
+  } finally {
+    stuck.release();
+  }
+  const result = await sending;
+  await other.api('GET', 'messaging/send/' + message.requestId, undefined, 404);
+  assert.deepEqual([result.accepted, result.pending, result.skipped], [1, 0, 1]);
+  assert.deepEqual(sent, [numbers[0]]);
+});
+
 test('이어서 보내는 도중에 한 시간이 지나면 남은 번호에는 보내지 않는다', async t => {
   const { db, sent, transport, owner, numbers, holdAt } = await setup(t);
   const stuck = holdAt(numbers[0]);
@@ -337,6 +355,27 @@ test('같은 방법으로 다시 동의를 기록해도 번호의 수신거부�
   await owner.api('PUT', `customers/${refused}?version=${version}`, { name: '이름만 변경', phone: number });
   await remove(refused);
   assert.equal(await count(), 1);
+});
+
+test('공유 번호에 재동의 후 같은 방법으로 다시 거부하면 거부한 고객을 지워도 광고에서 제외한다', async t => {
+  const { owner, book } = await setup(t, 0);
+  const other = await book('other@example.invalid', '01000009002');
+  const number = '01000000001';
+  const refused = await owner.customer(number, 'opted_out');
+  const sharing = await owner.customer(number, 'consented');
+  await other.customer(number, 'consented');
+  const path = `customers/${refused}`;
+  const { version } = await owner.api('GET', path + '/messaging');
+  await other.api('PUT', path + '/consent?version=' + version, { status: 'opted_out', method: '가상 확인' }, 404);
+  await owner.record(refused, 'opted_out');
+  const preview = await owner.api('GET', path + '/deletion-preview');
+  await owner.api('DELETE', path + '?version=' + preview.version);
+
+  const count = async (who: typeof owner) => (await who.api('POST', 'messaging/preview', { purpose: 'promotion' })).count;
+  assert.equal(await count(other), 1);
+  assert.equal(await count(owner), 0);
+  await owner.record(sharing, 'consented');
+  assert.equal(await count(owner), 1);
 });
 
 test('합친 고객의 예전 동의 기록은 나중에 남긴 번호의 수신거부를 풀지 않는다', async t => {

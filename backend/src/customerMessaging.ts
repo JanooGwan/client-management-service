@@ -100,10 +100,12 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
       UPDATE customers SET marketing_consent=$3, marketing_consent_method=$4,
              marketing_consent_confirmed_at=CASE
                WHEN $3='unknown' THEN NULL
-               -- Recording consent again on a refused number is a new confirmation.
-               WHEN marketing_consent=$3 AND marketing_consent_method=$4 AND NOT ($3='consented' AND EXISTS (
-                 SELECT FROM blocked_numbers b WHERE b.account_id=$1 AND b.number=normalize_kr_mobile(customers.phone)
-               )) THEN marketing_consent_confirmed_at
+               -- Another customer sharing this number may have reversed the last decision.
+               WHEN marketing_consent=$3 AND marketing_consent_method=$4 AND (
+                 normalize_kr_mobile(customers.phone) IS NULL OR ($3='opted_out') = EXISTS (
+                   SELECT FROM blocked_numbers b WHERE b.account_id=$1 AND b.number=normalize_kr_mobile(customers.phone)
+                 )
+               ) THEN marketing_consent_confirmed_at
                ELSE now()
              END
       WHERE account_id=$1 AND id=$2 AND ($5::boolean OR ${matchesStoredPhone('$6')})
@@ -116,6 +118,8 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
     return reply.code(409).send({ error: '고객 정보가 바뀌었어요. 전화번호와 수신 상태를 다시 확인해 주세요.' });
   });
 
+  const contractFields = 'id, product, status, expires_on::text AS "expiresOn"';
+  const contractScope = 'account_id=$1 AND customer_id=$2 AND id=$3';
   app.post(path + '/contracts', async (req, reply) => {
     const { customerId } = customerParams.parse(req.params);
     const { product, expiresOn } = contractBody.parse(req.body);
@@ -125,11 +129,13 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
       SELECT account_id, id, $3, $4, $5, $5 FROM customers WHERE account_id=$1 AND id=$2
       ON CONFLICT (id) DO UPDATE SET product=excluded.product, expires_on=excluded.expires_on
         WHERE (k.account_id, k.customer_id) = (excluded.account_id, excluded.customer_id)
-          AND (k.version=k.id OR (k.product, k.expires_on) IS NOT DISTINCT FROM (excluded.product, excluded.expires_on))
-      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, product, expiresOn, id])).rows[0];
+          AND k.version=k.id AND (k.product, k.expires_on) IS DISTINCT FROM (excluded.product, excluded.expires_on)
+      RETURNING ${contractFields}`, [req.accountId, customerId, product, expiresOn, id])).rows[0];
     if (!contract) {
-      found((await pool.query('SELECT id FROM customer_contracts WHERE account_id=$1 AND customer_id=$2 AND id=$3',
+      // Return an identical retry without changing xmin, which identifies the expiry notification.
+      const saved = found((await pool.query(`SELECT ${contractFields} FROM customer_contracts WHERE ${contractScope}`,
         [req.accountId, customerId, id])).rows);
+      if (saved.product === product && saved.expiresOn === (expiresOn ?? null)) return reply.code(201).send(saved);
       return reply.code(409).send({ error: '이미 저장된 계약이에요. 창을 닫고 계약 목록을 확인해 주세요.' });
     }
     return reply.code(201).send(contract);
@@ -138,10 +144,12 @@ export function customerMessagingRoutes(app: FastifyInstance, pool: pg.Pool) {
   app.patch(path + '/contracts/:contractId', async req => {
     const { customerId, contractId } = contractParams.parse(req.params);
     const { status, expiresOn } = contractUpdate.parse(req.body);
-    return found((await pool.query(`
+    const params = [req.accountId, customerId, contractId];
+    const { rows } = await pool.query(`
       UPDATE customer_contracts SET status=coalesce($4,status),
         expires_on=CASE WHEN $5 THEN $6::date ELSE expires_on END
-      WHERE account_id=$1 AND customer_id=$2 AND id=$3
-      RETURNING id, product, status, expires_on::text AS "expiresOn"`, [req.accountId, customerId, contractId, status, expiresOn !== undefined, expiresOn])).rows);
+      WHERE ${contractScope} AND (status <> $4 OR ($5 AND expires_on IS DISTINCT FROM $6::date))
+      RETURNING ${contractFields}`, [...params, status, expiresOn !== undefined, expiresOn]);
+    return rows[0] ?? found((await pool.query(`SELECT ${contractFields} FROM customer_contracts WHERE ${contractScope}`, params)).rows);
   });
 }

@@ -31,9 +31,16 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
     const scope = 'account_id = $1 AND customer_id = $2 AND id = $3';
     const collection = '/customers/:customerId/' + table;
     const item = collection + '/:recordId';
+    const placeholders = fields.map((_, i) => '$' + (i + 4)).join(', ');
 
-    async function changedElsewhere(reply: FastifyReply, params: unknown[], version?: string) {
-      found((await pool.query(`SELECT id FROM ${table} WHERE ${scope}`, params)).rows);
+    // A no-op UPDATE would change xmin and revive a read event notification.
+    // If the write skipped a row, distinguish an identical retry from a conflict or missing record.
+    async function skippedWrite(reply: FastifyReply, params: unknown[], version?: string, data?: Record<string, unknown>) {
+      const same = data ? `(${columns}) = (${placeholders})` : 'false';
+      const { unchanged, ...record } = found((await pool.query(
+        `SELECT ${projection}, ${same} AS unchanged FROM ${table} WHERE ${scope}`,
+        data ? [...params, ...fields.map(field => data[field])] : params)).rows);
+      if (unchanged) return record;
       return reply.code(409).send({ error: version
         ? '다른 곳에서 먼저 바꾼 기록이에요. 최신 내용을 확인해 주세요.'
         : '화면이 오래됐어요. 내용을 복사해 두고 새로고침한 뒤 다시 저장해 주세요.' });
@@ -54,16 +61,16 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
       const { customerId } = customerParams.parse(req.params);
       const data: Record<string, unknown> = schema.parse(req.body);
       const { id } = newId.parse(req.query);
-      const placeholders = fields.map((_, i) => '$' + (i + 4)).join(', ');
+      const params = [req.accountId, customerId, id];
       const { rows } = await pool.query(`
         INSERT INTO ${table} (account_id, customer_id, id, version, ${columns})
         SELECT account_id, id, $3, $3, ${placeholders} FROM customers WHERE account_id=$1 AND id=$2
         ON CONFLICT (id) DO UPDATE SET ${fields.map(field => field + '=excluded.' + field).join(', ')}
           WHERE (${table}.account_id, ${table}.customer_id) = (excluded.account_id, excluded.customer_id)
-            AND (${table}.version=${table}.id OR (${fields.map(field => table + '.' + field)}) = (${fields.map(field => 'excluded.' + field)}))
-        RETURNING ${projection}`, [req.accountId, customerId, id, ...fields.map(field => data[field])]);
-      if (!rows.length) return changedElsewhere(reply, [req.accountId, customerId, id], id);
-      return reply.code(201).send(rows[0]);
+            AND ${table}.version=${table}.id AND (${fields.map(field => table + '.' + field)}) <> (${placeholders})
+        RETURNING ${projection}`, [...params, ...fields.map(field => data[field])]);
+      reply.code(201);
+      return rows[0] ?? skippedWrite(reply, params, id, data);
     });
     app.get(item, async req => {
       const { customerId, recordId } = recordParams.parse(req.params);
@@ -76,19 +83,18 @@ export function recordRoutes(app: FastifyInstance, pool: pg.Pool) {
       const { version } = versionGuard.parse(req.query);
       const params = [req.accountId, customerId, recordId];
       const values = fields.map((_, i) => '$' + (i + 5)).join(', ');
-      // Repeating a save whose response was lost succeeds because the content already matches.
       const { rows } = await pool.query(`
         UPDATE ${table} SET (${columns}) = ROW(${values})
-        WHERE ${scope} AND (version=$4::uuid OR (${columns}) = (${values})) RETURNING ${projection}`,
+        WHERE ${scope} AND version=$4::uuid AND (${columns}) <> (${values}) RETURNING ${projection}`,
         [...params, version, ...fields.map(field => data[field])]);
-      return rows[0] ?? changedElsewhere(reply, params, version);
+      return rows[0] ?? skippedWrite(reply, params, version, data);
     });
     app.delete(item, async (req, reply) => {
       const { customerId, recordId } = recordParams.parse(req.params);
       const { version } = versionGuard.parse(req.query);
       const params = [req.accountId, customerId, recordId];
       const { rowCount } = await pool.query(`DELETE FROM ${table} WHERE ${scope} AND version=$4::uuid`, [...params, version]);
-      if (!rowCount) return changedElsewhere(reply, params, version);
+      if (!rowCount) return skippedWrite(reply, params, version);
       return reply.code(204).send();
     });
   }
