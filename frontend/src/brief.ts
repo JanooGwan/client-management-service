@@ -19,7 +19,8 @@ function suggest(line: Sentence, now: Date): Suggestion | undefined {
   } else {
     base.setUTCDate(base.getUTCDate() + (date === "내일" ? 1 : date === "모레" ? 2 : 0));
   }
-  const times = [...text.matchAll(/(?:(오전|오후|새벽|아침|저녁|밤)에?)?\s*(?<!\d)(\d{1,2})(?:\s*시(?!간)(?:\s*(반)|\s*(\d{1,2})(?!\d|\s*시)\s*분)?|:(\d{2}))/g)];
+  // Bare minute numbers may be followed by prose, but not another count/date unit such as "2층".
+  const times = [...text.matchAll(/(?:(오전|오후|새벽|아침|저녁|밤)에?)?\s*(?<!\d)(\d{1,2})(?:\s*시(?!간)(?:\s*(반)|\s*(\d{1,2})(?!\d|\s*시|\s*(?:년|월|일|층|명|번|호|개))\s*분?)?|:(\d{2}))/g)];
   if (times.length > 1) return;
   const time = times[0];
   let hour = time ? +time[2] : 10;
