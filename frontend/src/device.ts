@@ -74,6 +74,12 @@ export async function deviceRequest(message: string): Promise<string> {
     request.timeout = setTimeout(() => {
       if (androidRequests[kind] !== request) return;
       request.timedOut = true;
+      if (kind === "push") {
+        delete androidRequests.push;
+        releaseAndroidBridge();
+      } else {
+        // shortcut: 앱이 저장 응답을 끝내 보내지 않으면 앱을 다시 열 때까지 엑셀 저장이 막힘, 실제로 보고되면 요청 ID를 주고받게 바꾼다
+      }
       reject(new Error("응답 시간이 지났어요. 다시 시도해 주세요."));
     }, 120000);
     try {

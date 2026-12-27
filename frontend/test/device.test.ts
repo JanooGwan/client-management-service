@@ -99,6 +99,45 @@ test("늦은 엑셀 응답은 푸시 요청과 섞이지 않고 푸시는 별도
   }
 });
 
+test("응답 없는 푸시 요청은 120초 후 슬롯을 풀어 재시도할 수 있다", async () => {
+  const sent: string[] = [];
+  const timeouts: number[] = [];
+  const bridge = {
+    onmessage: null as ((event: { data: string }) => void) | null,
+    postMessage(message: string) { sent.push(message); },
+  };
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = ((callback: TimerHandler, delay?: number, ...args: unknown[]) => {
+    timeouts.push(delay ?? 0);
+    return oldSetTimeout(callback, delay === 120000 ? 0 : delay, ...args);
+  }) as typeof setTimeout;
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { MeetlyDevice: bridge },
+  });
+
+  let retry: Promise<string> | undefined;
+  try {
+    await assert.rejects(deviceRequest("refresh"), /응답 시간이 지났어요/);
+    assert.equal(timeouts.includes(120000), true);
+
+    retry = deviceRequest("refresh");
+    assert.deepEqual(sent, ["refresh", "refresh"]);
+    bridge.onmessage?.({ data: "token:synthetic" });
+    assert.equal(await retry, "token:synthetic");
+    assert.equal(bridge.onmessage, null);
+  } finally {
+    if (bridge.onmessage && retry) {
+      bridge.onmessage({ data: "token:cleanup" });
+      await retry.catch(() => undefined);
+    }
+    globalThis.setTimeout = oldSetTimeout;
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
 test("기기 전송이 동기적으로 실패하면 다음 엑셀 저장을 재시도할 수 있다", async () => {
   const sent: string[] = [];
   let fail = true;
