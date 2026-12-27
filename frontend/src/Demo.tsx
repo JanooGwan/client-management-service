@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { api, current, session, type Session } from "./data";
+import { demoSession } from "./demo-session";
 import { Modal, useAction } from "./ui";
 
 export function Demo({ user }: { user: Session }) {
   const action = useAction();
   const [confirming, setConfirming] = useState(false);
-  const [token, demoId] = user.token.split(".");
-  function change(next: string) {
-    if (current()?.token !== user.token) return;
+  const demoId = user.token.split(".")[1];
+  function change(nextDemoId: string | null) {
+    const next = demoSession(user, current(), nextDemoId);
+    if (!next) return;
     location.hash = "home";
-    session({ ...user, token: next });
+    session(next);
     window.scrollTo(0, 0);
   }
   return (
@@ -26,16 +28,16 @@ export function Demo({ user }: { user: Session }) {
             <button disabled={action.busy} onClick={() => setConfirming(false)}>취소</button>
             <button className="primary danger" disabled={action.busy} onClick={() => void action.run(async () => {
               await api("/api/demo", "DELETE");
-              change(token);
+              change(null);
             })}>초기화하고 나가기</button>
           </div>
         </Modal>}
-        <button disabled={action.busy} onClick={() => change(token)}>내 수첩으로</button>
+        <button disabled={action.busy} onClick={() => change(null)}>내 수첩으로</button>
       </> : <>
         <span>가상 고객 30명으로 상담 기록과 문자 발송을 연습해 보세요.</span>
         <button disabled={action.busy} onClick={() => void action.run(async () => {
           const { id } = await api<{ id: string }>("/api/demo", "POST");
-          change(token + "." + id);
+          change(id);
         })}>체험 수첩 열기</button>
       </>}
       {!demoId && action.error && <p role="alert">{action.error}</p>}
