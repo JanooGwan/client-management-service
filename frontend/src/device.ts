@@ -62,7 +62,7 @@ function handleAndroidResponse(response: string) {
   const kind = responseKind(response);
   if (!kind) return;
   const request = androidRequests[kind];
-  if (!request || !expectedResponse(request.message, response)) return;
+  if (!request || request.id !== undefined || !expectedResponse(request.message, response)) return;
   if (request.timeout !== undefined) clearTimeout(request.timeout);
   delete androidRequests[kind];
   releaseAndroidBridge();
