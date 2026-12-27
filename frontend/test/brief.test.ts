@@ -93,6 +93,14 @@ test("분 단위는 단위 표기가 없어도 읽고 층수는 분으로 오인
   for (const [body, start] of cases)
     assert.equal(brief([note(body)], now).suggestions[0]?.start, start, body);
 });
+test("분 전 표현은 시각을 앞당긴다", () => {
+  const cases = [
+    ["내일 3시 5분 전 방문.", "2026-12-14T05:55:00.000Z"],
+    ["내일 오후 3시 5분 전 방문.", "2026-12-14T05:55:00.000Z"],
+  ];
+  for (const [body, start] of cases)
+    assert.equal(brief([note(body)], now).suggestions[0]?.start, start, body);
+});
 test("오전·오후 없이 적은 1~7시는 오후로 읽고, 새벽·아침이나 03:00처럼 적은 시각은 그대로 둔다", () => {
   const cases = { "3시": "06:00", "3시 반": "06:30", "3:30": "06:30", "7시": "10:00", "8시": "23:00", "12시": "03:00", "15시": "06:00",
     "오전 3시": "18:00", "새벽 3시": "18:00", "아침 7시": "22:00", "03:00": "18:00",
